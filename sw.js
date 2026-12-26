@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'adres-004-2026-12-26-db364a2b5365d779';
+const CACHE_VERSION = 'adres-004-2026-12-26-d877cbfae929511d';
 const CACHE_NAME = 'adres-etiket-secure-' + CACHE_VERSION;
 const CORE_ASSETS = [
   './',
