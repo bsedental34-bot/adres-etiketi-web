@@ -4,4 +4,4 @@ Bu depo yalnizca sifrelenmis statik yayin paketini icerir. Uygulamanin acik HTML
 Erisim anahtari sunucuya gonderilmez; AES-256-GCM paket cozme islemi kullanicinin cihazinda yapilir.
 Musteri adresleri bu depoya veya uzak sunucuya yuklenmez; uygulama cihazda calisir.
 
-Paket ozeti: `9be79434eec19381`
+Paket ozeti: `db364a2b5365d779`
