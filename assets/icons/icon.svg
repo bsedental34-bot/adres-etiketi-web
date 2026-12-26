@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Adres Etiket simgesi">
+  <rect width="512" height="512" rx="112" fill="#155e75"/>
+  <rect x="92" y="142" width="328" height="228" rx="28" fill="#ffffff"/>
+  <path d="M136 194h160v22H136zm0 52h240v18H136zm0 46h196v18H136zm0 46h128v18H136z" fill="#155e75"/>
+  <circle cx="374" cy="188" r="34" fill="#f59e0b"/>
+  <path d="M374 168c-14 0-25 11-25 25 0 19 25 43 25 43s25-24 25-43c0-14-11-25-25-25zm0 34a9 9 0 1 1 0-18 9 9 0 0 1 0 18z" fill="#155e75"/>
+</svg>
