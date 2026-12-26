@@ -1,9 +1,15 @@
-const CACHE_VERSION = 'adres-004-2026-12-26-d877cbfae929511d';
-const CACHE_NAME = 'adres-etiket-secure-' + CACHE_VERSION;
+const CACHE_VERSION = 'public-2026-12-26-4da63af2abd1c9d9';
+const CACHE_NAME = `adres-etiket-${CACHE_VERSION}`;
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './src/css/app.css',
+  './src/js/app.js',
+  './src/js/docx.js',
+  './src/js/exporters.js',
+  './src/js/labels.js',
+  './src/js/csv.js',
   './assets/icons/icon.svg',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
@@ -29,8 +35,10 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
+
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -43,6 +51,7 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;
