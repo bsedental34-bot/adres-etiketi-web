@@ -1,0 +1,5 @@
+Adres Etiket statik web yayin paketi
+Olusturma: 2026-12-26T22:50:12.374Z
+Paket parmak izi: 4da63af2abd1c9d9
+Bu pakette parola, erisim anahtari veya kimlik dogrulama istemi yoktur.
+Uygulama statik olarak calisir; adresler cihaz disina gonderilmez.
