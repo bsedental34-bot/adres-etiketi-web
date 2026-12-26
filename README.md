@@ -1,7 +1,7 @@
-# Adres Etiket - Guvenli Web Yayini
+# Adres Etiket - Statik Web Yayini
 
-Bu depo yalnizca sifrelenmis statik yayin paketini icerir. Uygulamanin acik HTML/JS/CSS kaynak dosyalari burada bulunmaz.
-Erisim anahtari sunucuya gonderilmez; AES-256-GCM paket cozme islemi kullanicinin cihazinda yapilir.
+Bu depo Adres Etiket uygulamasinin statik web yayinini icerir.
+Yayinda parola, erisim anahtari veya kimlik dogrulama istemi yoktur.
 Musteri adresleri bu depoya veya uzak sunucuya yuklenmez; uygulama cihazda calisir.
 
-Paket ozeti: `d877cbfae929511d`
+Paket parmak izi: `4da63af2abd1c9d9`
