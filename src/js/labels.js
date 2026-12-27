@@ -10,9 +10,8 @@ export const LABEL_LAYOUT = {
   fontSizePt: 16
 };
 
-export const DEFAULT_SENDER_NAME = 'Güven Dental';
+export const DEFAULT_SENDER_NAME = 'GÜVEN DENTAL';
 export const SENDER_LINE = `GÖN: ${DEFAULT_SENDER_NAME}`;
-export const FOOTER_LINE = 'P.Ö / Ü.A';
 
 export const TURKISH_PROVINCES = Object.freeze([
   'Adana', 'Adıyaman', 'Afyonkarahisar', 'Ağrı', 'Amasya', 'Ankara', 'Antalya', 'Artvin', 'Aydın',
@@ -374,6 +373,14 @@ function arrangeAddressParts(entries) {
   };
 }
 
+export function toOutputUppercase(text) {
+  return String(text ?? '').toLocaleUpperCase('tr-TR');
+}
+
+export function getOutputLines(address) {
+  return (address?.lines || []).map((line) => toOutputUppercase(line));
+}
+
 export function formatSenderLine() {
   return SENDER_LINE;
 }
@@ -576,38 +583,49 @@ export function estimateLabelHeight(address, options = {}) {
   const smallLineHeight = fontMm * 0.72;
   const wrappedCount = (address.lines || []).flatMap((line) => wrapLineByCharacters(line, options.maxCharacters ?? 29)).length;
   const height = LABEL_LAYOUT.padding * 2
-    + lineHeight * (1 + wrappedCount + 1)
+    + lineHeight * (wrappedCount + 3)
     + 2;
   return Math.max(LABEL_LAYOUT.minLabelHeight, height);
 }
 
 export function createDynamicPrintPages(measuredLabels, options = {}) {
   const printableHeight = getPrintableHeight(options);
-  const rows = [];
-  for (let index = 0; index < measuredLabels.length; index += LABEL_LAYOUT.columns) {
-    const cells = measuredLabels.slice(index, index + LABEL_LAYOUT.columns).map((item) => ({
-      ...item,
-      height: Math.min(printableHeight, Math.max(LABEL_LAYOUT.minLabelHeight, Number(item.height) || LABEL_LAYOUT.minLabelHeight))
-    }));
-    rows.push({
-      cells,
-      height: Math.max(...cells.map((cell) => cell.height))
-    });
-  }
-
   const pages = [];
-  let currentRows = [];
-  let usedHeight = 0;
-  rows.forEach((row) => {
-    if (currentRows.length && usedHeight + row.height > printableHeight + 0.2) {
-      pages.push({ rows: currentRows, height: usedHeight });
-      currentRows = [];
-      usedHeight = 0;
+  let columns = [];
+  let heights = [];
+  let columnIndex = 0;
+
+  const resetColumns = () => {
+    columns = Array.from({ length: LABEL_LAYOUT.columns }, () => []);
+    heights = Array.from({ length: LABEL_LAYOUT.columns }, () => 0);
+    columnIndex = 0;
+  };
+  const finishPage = () => {
+    if (!columns.some((cells) => cells.length)) return;
+    pages.push({
+      columns: columns.map((cells, index) => ({ cells, height: heights[index] })),
+      height: Math.max(...heights)
+    });
+  };
+
+  resetColumns();
+  measuredLabels.forEach((item) => {
+    const height = Math.min(
+      printableHeight,
+      Math.max(LABEL_LAYOUT.minLabelHeight, Number(item.height) || LABEL_LAYOUT.minLabelHeight)
+    );
+    const cell = { ...item, height };
+    if (heights[columnIndex] > 0 && heights[columnIndex] + height > printableHeight + 0.2) {
+      columnIndex += 1;
+      if (columnIndex >= LABEL_LAYOUT.columns) {
+        finishPage();
+        resetColumns();
+      }
     }
-    currentRows.push(row);
-    usedHeight += row.height;
+    columns[columnIndex].push(cell);
+    heights[columnIndex] += height;
   });
-  if (currentRows.length) pages.push({ rows: currentRows, height: usedHeight });
+  finishPage();
   return pages;
 }
 
