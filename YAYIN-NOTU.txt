@@ -1,5 +1,5 @@
 Adres Etiket statik web yayin paketi
-Olusturma: 2026-12-27T20:44:28.796Z
-Paket parmak izi: 5a60e8be4bbb4042
+Olusturma: 2026-12-27T23:26:36.136Z
+Paket parmak izi: d98b609de6487905
 Bu pakette parola, erisim anahtari veya kimlik dogrulama istemi yoktur.
 Uygulama statik olarak calisir; Drive senkronizasyonu yalnizca kullanici yetkilendirmesiyle kullanilir.

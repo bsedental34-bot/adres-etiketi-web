@@ -1,3 +1,5 @@
+import { allCities, analyzeGeography, geoTokenKey, removeTokenRanges, validateDistrictCity, whitespaceTokens } from './geo.js';
+
 export const LABEL_LAYOUT = Object.freeze({
   pageWidth: 210,
   pageHeight: 297,
@@ -14,14 +16,12 @@ export const LABEL_LAYOUT = Object.freeze({
 export const DEFAULT_SENDER_NAME = 'GÜVEN DENTAL';
 export const SENDER_LINE = 'GÖN: GÜVEN DENTAL';
 export const RECIPIENT_PREFIX = 'ALICI: ';
+export const TURKISH_PROVINCES = Object.freeze(allCities());
 
-export const TURKISH_PROVINCES = Object.freeze([
-  'Adana','Adıyaman','Afyonkarahisar','Ağrı','Amasya','Ankara','Antalya','Artvin','Aydın','Balıkesir','Bilecik','Bingöl','Bitlis','Bolu','Burdur','Bursa','Çanakkale','Çankırı','Çorum','Denizli','Diyarbakır','Edirne','Elazığ','Erzincan','Erzurum','Eskişehir','Gaziantep','Giresun','Gümüşhane','Hakkari','Hatay','Isparta','Mersin','İstanbul','İzmir','Kars','Kastamonu','Kayseri','Kırklareli','Kırşehir','Kocaeli','Konya','Kütahya','Malatya','Manisa','Kahramanmaraş','Mardin','Muğla','Muş','Nevşehir','Niğde','Ordu','Rize','Sakarya','Samsun','Siirt','Sinop','Sivas','Tekirdağ','Tokat','Trabzon','Tunceli','Şanlıurfa','Uşak','Van','Yozgat','Zonguldak','Aksaray','Bayburt','Karaman','Kırıkkale','Batman','Şırnak','Bartın','Ardahan','Iğdır','Yalova','Karabük','Kilis','Osmaniye','Düzce'
-]);
-const PROVINCE_BY_LOOSE = new Map(TURKISH_PROVINCES.map((province) => [loose(province), province]));
-const ADDRESS_WORDS = new Set('mah mah. mahalle mahallesi cad cad. cadde caddesi sok sok. sokak sokağı sk sk. no numara kat daire d blok apt apt. apartman apartmanı sitesi site bulvar bulvarı bulv yol yolu mevki mevkii plaza bina kapı parsel küme işhanı işhanı han hanı'.split(' '));
-const ORGANIZATION_WORDS = new Set('dental klinik kliniği clinic hastane hospital medikal medical ltd limited şti sti ticaret tic firma eczane muayenehane poliklinik ortodonti implant'.split(' '));
+const ADDRESS_WORDS = new Set('mah mah. mahalle mahallesi cad cad. cadde caddesi sok sok. sokak sokağı sk sk. no numara kat daire blok apt apt. apartman apartmanı sitesi site bulvar bulvarı bulv yol yolu mevki mevkii plaza bina kapı parsel küme işhanı han hanı'.split(' ').map((word) => loose(word)));
+const ORGANIZATION_WORDS = new Set('dental klinik kliniği clinic hastane hospital medikal medical ltd limited şti sti ticaret tic firma eczane muayenehane poliklinik ortodonti implant diş'.split(' ').map((word) => loose(word)));
 const NAME_STOP_WORDS = new Set(['adres','telefon','telefonu','tel','gsm','cep','mobil','il','ilçe','ilcesi','şehir','sehir','posta','pk']);
+const TITLE_KEYS = new Set(['DR','DT','DTH','AV','PROF','DOC','UZM','HEKIM']);
 
 export function normalizeSpaces(text) {
   return String(text ?? '')
@@ -44,7 +44,7 @@ function loose(text) {
 }
 function words(text) { return loose(text).split(' ').filter(Boolean); }
 function cleanLine(text) {
-  return normalizeSpaces(text).replace(/^[\s,;|]+|[\s,;|]+$/g, '').trim();
+  return normalizeSpaces(text).replace(/^[\s,;|/]+|[\s,;|/]+$/g, '').trim();
 }
 
 export function uppercaseTr(text) {
@@ -63,7 +63,7 @@ export function normalizeUppercaseText(text, options = {}) {
     .map(cleanLine)
     .filter(Boolean);
   const joined = options.singleLine ? lines.join(' ') : lines.join('\n');
-  return uppercaseTr(joined).trim();
+  return uppercaseTr(joined).replace(/\s+/g, options.singleLine ? ' ' : ' ').trim();
 }
 
 function phoneDigits(value) {
@@ -80,14 +80,15 @@ function formatPhone(national) {
 export function findPhones(text) {
   const source = String(text ?? '');
   const matches = [];
-  const re = /(?:\+90|0090|90)?[\s().-]*0?[\s().-]*[2345]\d{2}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/g;
+  const re = /(^|[^\p{L}\p{N}:])((?:\+90|0090|90)?[\s().-]*0?[\s().-]*[2345]\d{2}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2})/gu;
   let match;
   while ((match = re.exec(source)) !== null) {
-    const before = source[match.index - 1];
-    const after = source[match.index + match[0].length];
-    if ((before && /\d/.test(before)) || (after && /\d/.test(after))) continue;
-    const national = phoneDigits(match[0]);
-    if (national) matches.push({ start: match.index, end: match.index + match[0].length, national });
+    const start = match.index + match[1].length;
+    const value = match[2];
+    const after = source[start + value.length];
+    if (after && /\d/.test(after)) continue;
+    const national = phoneDigits(value);
+    if (national) matches.push({ start, end: start + value.length, national });
   }
   return matches;
 }
@@ -107,53 +108,42 @@ function splitPhone(text) {
 }
 function hasPhone(text) { return findPhones(text).length > 0; }
 
+function tokenIsAlpha(token) {
+  return /^[A-ZÇĞİÖŞÜ]+$/.test(uppercaseTr(token.surface || token));
+}
+function isAddressSignalToken(token) {
+  const surface = typeof token === 'string' ? token : token.surface;
+  const key = geoTokenKey(surface);
+  if (!key) return false;
+  if (['MAH','MAHALLE','MAHALLESI','KOY','KOYU','SOK','SOKAK','SK','CAD','CADDE','CADDESI','BULVAR','BULVARI','BLV','APT','APARTMAN','APARTMANI','SITE','SITESI','BLOK','DAIRE','KAT','NO','NUMARA'].includes(key)) return true;
+  return /^NO\d+$/.test(key) || /^K\d+$/.test(key) || /^D\d+$/.test(key) || /^KAT\d+$/.test(key);
+}
+function isStreetAnchorToken(token) {
+  const key = geoTokenKey(typeof token === 'string' ? token : token.surface);
+  return ['MAH','MAHALLE','MAHALLESI','KOY','KOYU','SOK','SOKAK','SK','CAD','CADDE','CADDESI','BULVAR','BULVARI','BLV'].includes(key);
+}
 function hasAddressSignal(text) {
   const list = words(text);
-  return list.some((word) => ADDRESS_WORDS.has(word)) || /\bno\s*:?\s*\d+/iu.test(text) || loose(text).includes('is merkezi');
+  return whitespaceTokens(text).some(isAddressSignalToken) || list.some((word) => ADDRESS_WORDS.has(word)) || /\bno\s*:?\s*\d+/iu.test(text) || loose(text).includes('is merkezi');
 }
 export function isOrganizationLine(text) {
   const list = words(text);
   const value = loose(text);
   return list.some((word) => ORGANIZATION_WORDS.has(word)) || value.includes('dis hekimi') || value.includes('dis hekimligi') || value.includes('dental');
 }
-function locationInfo(text) {
-  const source = cleanLine(text);
-  const compact = loose(source);
-  if (!compact) return null;
-  if (PROVINCE_BY_LOOSE.has(compact)) return { city: PROVINCE_BY_LOOSE.get(compact), district: '' };
-
-  const pieces = source.split(/[,/|]/).map(cleanLine).filter(Boolean);
-  let city = '';
-  const districts = [];
-  pieces.forEach((piece) => {
-    const key = loose(piece);
-    if (PROVINCE_BY_LOOSE.has(key)) city ||= PROVINCE_BY_LOOSE.get(key);
-    else if (!['il','ilce','ilcesi','sehir'].includes(key)) {
-      const cleaned = piece.replace(/\b(ilçe|ilcesi|il|şehir|sehir)\b/giu, ' ').replace(/\s+/g,' ').trim();
-      if (cleaned) districts.push(cleaned);
-    }
-  });
-  if (city || pieces.length > 1) return { city, district: [...new Set(districts)].join(' / ') };
-
-  const tokens = source.split(/\s+/).map((token) => ({ raw: token.replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu,''), key: loose(token) })).filter((token) => token.raw && token.key);
-  const cityIndex = tokens.findIndex((token) => PROVINCE_BY_LOOSE.has(token.key));
-  if (cityIndex >= 0) {
-    const district = tokens.filter((token, index) => index !== cityIndex && !['il','ilce','ilcesi','sehir'].includes(token.key) && !/^\d+$/.test(token.key)).map((token) => token.raw).join(' ');
-    return { city: PROVINCE_BY_LOOSE.get(tokens[cityIndex].key), district };
-  }
-  return null;
-}
-function isLocation(text) { return Boolean(locationInfo(text)); }
 function looksLikePerson(text) {
   const list = words(text).filter((word) => !NAME_STOP_WORDS.has(word));
   if (list.length < 2 || list.length > 5) return false;
   if (!list.every((word) => /^[a-z]+$/.test(word))) return false;
-  return !hasAddressSignal(text) && !isOrganizationLine(text) && !isLocation(text);
+  const geo = analyzeGeography(text);
+  return !hasAddressSignal(text) && !isOrganizationLine(text) && !geo.city && !geo.district;
 }
 function strongType(text) {
   if (hasPhone(text)) return 'phone';
   if (isOrganizationLine(text)) return 'clinic';
-  if (isLocation(text)) return 'location';
+  const geo = analyzeGeography(text);
+  const remainder = removeTokenRanges(text, geo.removeRanges);
+  if ((geo.city || geo.district) && !remainder) return 'location';
   if (hasAddressSignal(text)) return 'address';
   if (looksLikePerson(text)) return 'recipient';
   return 'unknown';
@@ -198,7 +188,7 @@ function splitInputBlocks(text) {
       const afterPhone = current.slice(phoneIndex + 1);
       const type = strongType(line);
       const clinicContinuation = type === 'clinic' && afterPhone.length === 0;
-      const currentLooksComplete = hasAddressSignal(beforePhone) || isLocation(beforePhone) || looksLikePerson(beforePhone);
+      const currentLooksComplete = hasAddressSignal(beforePhone) || looksLikePerson(beforePhone) || analyzeGeography(beforePhone).city;
       if (!clinicContinuation && currentLooksComplete) close();
       else if (afterPhone.length && type !== 'clinic') close();
     }
@@ -235,32 +225,137 @@ function orderedUnique(values) {
     return true;
   });
 }
-function appendMultiline(target, value) {
-  cleanLine(value).split('\n').map(cleanLine).filter(Boolean).forEach((line) => target.push(line));
+function appendPart(target, value) {
+  const clean = cleanLine(value);
+  if (clean) target.push(clean);
+}
+
+function recipientTokenCount(tokens) {
+  return TITLE_KEYS.has(tokens[0]?.key || '') ? 3 : 2;
+}
+function compatibleLocalityStart(tokens, firstSignal, geoAnalysis) {
+  const match = (geoAnalysis?.localities || [])
+    .filter((item) => item.end === firstSignal - 1)
+    .sort((a, b) => b.length - a.length)[0];
+  return match ? match.start : -1;
+}
+function splitRecipientAddress(text, geoAnalysis = null, options = {}) {
+  const tokens = whitespaceTokens(text);
+  const result = { recipient: '', address: '', clinic: '', unknown: '' };
+  if (!tokens.length) return result;
+
+  const signalIndexes = tokens.map((token, index) => isAddressSignalToken(token) ? index : -1).filter((index) => index >= 0);
+  if (!signalIndexes.length) {
+    if (!options.hasRecipient && looksLikePerson(text)) result.recipient = text;
+    else result.unknown = text;
+    return result;
+  }
+  if (options.hasRecipient) {
+    result.address = text;
+    return result;
+  }
+
+  const lastSignal = signalIndexes.at(-1);
+  let trailingStart = tokens.length;
+  while (trailingStart > 0 && tokenIsAlpha(tokens[trailingStart - 1]) && !isAddressSignalToken(tokens[trailingStart - 1]) && !TITLE_KEYS.has(tokens[trailingStart - 1].key)) trailingStart -= 1;
+  const trailingCount = tokens.length - trailingStart;
+  if (trailingCount >= 2 && trailingCount <= 4 && trailingStart > lastSignal && trailingStart > 0) {
+    result.recipient = tokens.slice(trailingStart).map((token) => token.surface).join(' ');
+    result.address = tokens.slice(0, trailingStart).map((token) => token.surface).join(' ');
+    return result;
+  }
+
+  const firstAnchor = tokens.findIndex(isStreetAnchorToken);
+  const firstSignal = firstAnchor >= 0 ? firstAnchor : signalIndexes[0];
+  if (firstSignal <= 0) {
+    result.address = text;
+    return result;
+  }
+  const localityStart = compatibleLocalityStart(tokens, firstSignal, geoAnalysis);
+  let addressStart;
+  if (localityStart >= 0) addressStart = localityStart;
+  else {
+    const count = recipientTokenCount(tokens);
+    addressStart = firstSignal > count ? count : 0;
+  }
+  if (addressStart >= firstSignal) addressStart = Math.max(0, firstSignal - 1);
+  const before = tokens.slice(0, addressStart).map((token) => token.surface).join(' ');
+  const after = tokens.slice(addressStart).map((token) => token.surface).join(' ');
+  if (before && whitespaceTokens(before).length >= 1) result.recipient = before;
+  result.address = after;
+  return result;
+}
+
+function extractClinicFromMixed(text) {
+  const tokens = whitespaceTokens(text);
+  if (!tokens.length) return { rest: text, clinic: '' };
+  const orgIndex = tokens.findIndex((token) => {
+    const key = token.key;
+    return ORGANIZATION_WORDS.has(key.toLocaleLowerCase('tr-TR')) || key === 'DENTAL' || key === 'KLINIK' || key === 'KLINIGI';
+  });
+  if (orgIndex < 0) return { rest: text, clinic: '' };
+  let start = orgIndex;
+  while (start > 0 && orgIndex - start < 3 && tokenIsAlpha(tokens[start - 1]) && !isAddressSignalToken(tokens[start - 1])) start -= 1;
+  const clinicTokens = tokens.slice(start);
+  if (!clinicTokens.length) return { rest: text, clinic: '' };
+  const restTokens = tokens.slice(0, start);
+  return {
+    rest: restTokens.map((token) => token.surface).join(' '),
+    clinic: clinicTokens.map((token) => token.surface).join(' ')
+  };
 }
 
 function buildOutputLines(fields) {
+  const address = normalizeUppercaseText(fields.address, { singleLine: true });
+  const clinic = normalizeUppercaseText(fields.clinic, { singleLine: true });
   return [
     ...(fields.recipient ? [`${RECIPIENT_PREFIX}${normalizeUppercaseText(fields.recipient, { singleLine: true })}`] : []),
-    ...normalizeUppercaseText(fields.address).split('\n').filter(Boolean),
+    ...(address ? [address] : []),
     ...(fields.districtCity ? [normalizeUppercaseText(fields.districtCity, { singleLine: true })] : []),
     ...(fields.phone ? [fields.phone] : []),
-    ...normalizeUppercaseText(fields.clinic).split('\n').filter(Boolean)
+    ...(clinic ? [clinic] : [])
   ];
+}
+
+function mergeGeography(results) {
+  const usable = results.filter((item) => item.city || item.district);
+  const cities = [...new Set(usable.map((item) => item.city).filter(Boolean))];
+  const districts = [...new Set(usable.map((item) => item.district).filter(Boolean))];
+  let city = cities.length === 1 ? cities[0] : '';
+  let district = districts.length === 1 ? districts[0] : '';
+  const hasLocationContext = usable.some((item) => item.city || item.district);
+  const relevantAmbiguity = results.some((item) => {
+    if (!item.ambiguous) return false;
+    const sources = item.ambiguitySources || [];
+    if (!hasLocationContext) return true;
+    return sources.some((source) => source !== 'locality');
+  });
+  let ambiguous = relevantAmbiguity || cities.length > 1 || districts.length > 1;
+  let mismatch = results.some((item) => item.mismatch);
+  if (!city && district) {
+    const inferred = usable.find((item) => item.district === district)?.city || '';
+    city = inferred;
+  }
+  if (city && district) {
+    const validation = validateDistrictCity(city, district);
+    if (!validation.valid) mismatch = true;
+  }
+  return { city, district, ambiguous, mismatch, warnings: [...new Set(usable.flatMap((item) => item.warnings || []))] };
 }
 
 export function parseAddressParts(block) {
   const normalized = normalizeSpaces(block);
-  const empty = { recipient:'', address:'', district:'', city:'', districtCity:'', phone:'', clinic:'', uncertain:false, lines:[] };
+  const empty = { recipient:'', address:'', district:'', city:'', districtCity:'', phone:'', clinic:'', uncertain:false, geoWarnings:[], lines:[] };
   if (!normalized) return empty;
+  const wholeGeo = analyzeGeography(normalized);
   const inputLines = normalized.split('\n').map((line) => line.trim()).filter(Boolean);
   const segments = inputLines.flatMap((line) => splitLineSegments(fixAddressAbbreviations(line), inputLines.length === 1));
   const recipient = [];
   const address = [];
   const clinic = [];
   const phones = [];
-  const locations = [];
   const unknown = [];
+  const geoResults = [];
 
   segments.forEach((originalSegment) => {
     let segment = cleanLine(originalSegment);
@@ -270,39 +365,70 @@ export function parseAddressParts(block) {
     segment = cleanLine(phoneSplit.rest);
     if (!segment) return;
 
-    const location = locationInfo(segment);
-    if (isOrganizationLine(segment)) appendMultiline(clinic, segment);
-    else if (location) locations.push(location);
-    else if (hasAddressSignal(segment)) appendMultiline(address, segment);
-    else if (looksLikePerson(segment) && !recipient.length) appendMultiline(recipient, segment);
-    else unknown.push(segment);
+    const geo = analyzeGeography(segment);
+    const conflictsWithWholeCity = Boolean(wholeGeo.mismatch && wholeGeo.city && geo.city && geo.city !== wholeGeo.city);
+    const hasUsableGeo = Boolean((geo.city || geo.district) && !geo.ambiguous && !conflictsWithWholeCity);
+    const remainder = hasUsableGeo ? cleanLine(removeTokenRanges(segment, geo.removeRanges)) : segment;
+    if (hasUsableGeo || geo.ambiguous || geo.mismatch) geoResults.push(geo);
+    if (!remainder || !whitespaceTokens(remainder).some((token) => token.key)) return;
+
+    if (isOrganizationLine(remainder) && !hasAddressSignal(remainder)) {
+      appendPart(clinic, remainder);
+      return;
+    }
+    if (!hasAddressSignal(remainder) && looksLikePerson(remainder)) {
+      appendPart(recipient, remainder);
+      return;
+    }
+
+    const clinicSplit = extractClinicFromMixed(remainder);
+    const withoutClinic = cleanLine(clinicSplit.rest);
+    if (clinicSplit.clinic && withoutClinic && hasAddressSignal(withoutClinic)) appendPart(clinic, clinicSplit.clinic);
+    else if (clinicSplit.clinic && !withoutClinic) {
+      appendPart(clinic, remainder);
+      return;
+    }
+    const target = cleanLine(clinicSplit.clinic && withoutClinic ? withoutClinic : remainder);
+    const split = splitRecipientAddress(target, geo, { hasRecipient: recipient.length > 0 });
+    appendPart(recipient, split.recipient);
+    appendPart(address, split.address);
+    appendPart(clinic, split.clinic);
+    appendPart(unknown, split.unknown);
   });
 
   unknown.forEach((segment) => {
-    if (!recipient.length && looksLikePerson(segment)) appendMultiline(recipient, segment);
-    else appendMultiline(address, segment);
+    if (!recipient.length && looksLikePerson(segment)) appendPart(recipient, segment);
+    else appendPart(address, segment);
   });
 
-  let city = '';
-  let district = '';
-  locations.forEach((location) => {
-    if (location.city && !city) city = location.city;
-    if (location.district && !district) district = location.district;
-  });
-  const districtCity = district && city ? `${district} / ${city}` : (city || district);
-
+  const geo = mergeGeography(geoResults);
+  if (wholeGeo.city && wholeGeo.district && !wholeGeo.ambiguous && !wholeGeo.mismatch) {
+    geo.city = wholeGeo.city;
+    geo.district = wholeGeo.district;
+    geo.ambiguous = false;
+    geo.mismatch = false;
+    geo.warnings = [...new Set([...(geo.warnings || []), ...(wholeGeo.warnings || [])])];
+  } else if (wholeGeo.mismatch) {
+    geo.city = wholeGeo.city;
+    geo.district = wholeGeo.district;
+    geo.ambiguous = wholeGeo.ambiguous;
+    geo.mismatch = true;
+    geo.warnings = [...new Set([...(geo.warnings || []), ...(wholeGeo.warnings || [])])];
+  }
+  const districtCity = geo.district && geo.city ? `${geo.district} / ${geo.city}` : (geo.city || geo.district);
   const fields = {
     recipient: normalizeUppercaseText(orderedUnique(recipient).join(' '), { singleLine: true }),
-    address: normalizeUppercaseText(orderedUnique(address).join('\n')),
-    district: normalizeUppercaseText(district, { singleLine: true }),
-    city: normalizeUppercaseText(city, { singleLine: true }),
+    address: normalizeUppercaseText(orderedUnique(address).join(' '), { singleLine: true }),
+    district: normalizeUppercaseText(geo.district, { singleLine: true }),
+    city: normalizeUppercaseText(geo.city, { singleLine: true }),
     districtCity: normalizeUppercaseText(districtCity, { singleLine: true }),
     phone: orderedUnique(phones).join(' / '),
-    clinic: normalizeUppercaseText(orderedUnique(clinic).join('\n')),
+    clinic: normalizeUppercaseText(orderedUnique(clinic).join(' '), { singleLine: true }),
     uncertain: false,
+    geoWarnings: geo.warnings,
     lines: []
   };
-  fields.uncertain = !fields.recipient || !fields.address;
+  fields.uncertain = !fields.recipient || !fields.address || geo.ambiguous || geo.mismatch;
   fields.lines = buildOutputLines(fields);
   return fields;
 }
@@ -322,8 +448,9 @@ function splitDistrictCity(value) {
   let city = '';
   const districts = [];
   pieces.forEach((piece) => {
-    const province = PROVINCE_BY_LOOSE.get(loose(piece));
-    if (province && !city) city = normalizeUppercaseText(province, { singleLine: true });
+    const geo = analyzeGeography(piece);
+    if (geo.city && !geo.district && !city) city = normalizeUppercaseText(geo.city, { singleLine: true });
+    else if (!city && geo.city && geo.district && normalizeForMatch(piece) === normalizeForMatch(geo.city)) city = normalizeUppercaseText(geo.city, { singleLine: true });
     else districts.push(normalizeUppercaseText(piece, { singleLine: true }));
   });
   return { district: districts.join(' / '), city };
@@ -337,12 +464,12 @@ export function normalizeRecord(record, index = 0) {
   const districtCity = districtCityInput || (district && city ? `${district} / ${city}` : (city || district));
   const fields = {
     recipient: normalizeUppercaseText(record.recipient || '', { singleLine: true }),
-    address: normalizeUppercaseText(record.address || ''),
+    address: normalizeUppercaseText(record.address || '', { singleLine: true }),
     district,
     city,
     districtCity,
     phone: cleanLine(record.phone || ''),
-    clinic: normalizeUppercaseText(record.clinic || '')
+    clinic: normalizeUppercaseText(record.clinic || '', { singleLine: true })
   };
   const lines = buildOutputLines(fields);
   return {

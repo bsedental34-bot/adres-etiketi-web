@@ -177,7 +177,7 @@ function sameCustomerData(first, second) {
 
 export function upsertCustomer(database, input, options = {}) {
   const now = new Date().toISOString();
-  const incoming = normalizeCustomer(input, now);
+  const incoming = normalizeCustomer({ ...input, id: '' }, now);
   const clean = normalizeDatabase(database);
   const key = customerDedupeKey(incoming);
   const existingIndex = clean.customers.findIndex((customer) => !customer.deleted && customerDedupeKey(customer) === key);

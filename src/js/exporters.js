@@ -2,11 +2,22 @@ import { createDocxFile } from './docx.js';
 import { createVectorPdf } from './pdf.js';
 
 let fontPromise=null;
+function base64ToBytes(base64){
+  const binary=atob(base64);
+  const bytes=new Uint8Array(binary.length);
+  for(let index=0;index<binary.length;index+=1)bytes[index]=binary.charCodeAt(index);
+  return bytes;
+}
 async function loadArialBlack(){
-  fontPromise ||= fetch('./assets/fonts/arial-black.ttf').then(async (response)=>{
+  fontPromise ||= (async()=>{
+    if(window.AndroidDownloadBridge?.readAssetBase64){
+      const base64=window.AndroidDownloadBridge.readAssetBase64('assets/fonts/arial-black.ttf');
+      if(base64)return base64ToBytes(base64);
+    }
+    const response=await fetch('./assets/fonts/arial-black.ttf');
     if(!response.ok) throw new Error('Arial Black yazı tipi dosyası yüklenemedi');
     return new Uint8Array(await response.arrayBuffer());
-  });
+  })();
   return fontPromise;
 }
 export async function blobToBase64(blob){

@@ -31,12 +31,10 @@
         <h2 id="inputTitle">Adres yapıştır</h2>
         <span id="draftCount" class="count-badge">0 taslak</span>
       </div>
-      <label class="raw-label" for="rawAddressInput">Adresleri buraya yapıştırın
-        <textarea id="rawAddressInput" rows="10" spellcheck="false" placeholder="Adresleri boş satırla ayırarak yapıştırabilirsiniz. Kayıtlı müşteri için isim veya telefon yazın."></textarea>
-      </label>
-      <div id="autocompleteList" class="autocomplete-list hidden" aria-label="Kayıtlı müşteri önerileri"></div>
+      <div id="entryFields" class="entry-fields" aria-live="polite"></div>
       <div id="draftNotice" class="draft-notice hidden">Taslak biçimlendirildi. Önizlemeyi kontrol edip onaylayın.</div>
       <div class="actions input-actions">
+        <button id="addAddressButton" class="secondary" type="button">YENİ ADRES EKLE</button>
         <button id="confirmButton" class="primary" type="button" disabled>Biçimlendirilmiş adresleri onayla</button>
       </div>
       <details class="db-panel">
@@ -75,7 +73,7 @@
     </section>
   </main>
 
-  <footer class="app-footer">Adresler cihazınızda işlenir; Drive senkronizasyonu yalnızca siz yetkilendirdiğinizde kullanılır.</footer>
+  <footer class="app-footer">Güven Dental Adres Etiketi v1.4.0 · Adresler cihazınızda işlenir; Drive senkronizasyonu yalnızca siz yetkilendirdiğinizde kullanılır.</footer>
   <script type="module" src="./src/js/app.js"></script>
 </body>
 </html>

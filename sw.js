@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'public-2026-12-27-5a60e8be4bbb4042';
+const CACHE_VERSION = 'public-2026-12-27-d98b609de6487905';
 const CACHE_NAME = `guven-dental-adres-${CACHE_VERSION}`;
 const CORE_ASSETS = [
   './',
@@ -10,6 +10,8 @@ const CORE_ASSETS = [
   './src/js/docx.js',
   './src/js/drive-sync.js',
   './src/js/exporters.js',
+  './src/js/geo.js',
+  './src/js/geo-data.js',
   './src/js/labels.js',
   './src/js/pdf.js',
   './src/js/ttf.js',

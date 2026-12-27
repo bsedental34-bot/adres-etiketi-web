@@ -4,4 +4,4 @@ Bu depo Adres Etiket uygulamasinin statik web yayinini icerir.
 Yayinda parola, erisim anahtari veya kimlik dogrulama istemi yoktur.
 Musteri adresleri bu depoya eklenmez; uygulama cihazda calisir ve Drive senkronizasyonu yalnizca kullanici yetkilendirmesiyle kullanilir.
 
-Paket parmak izi: `5a60e8be4bbb4042`
+Paket parmak izi: `d98b609de6487905`
