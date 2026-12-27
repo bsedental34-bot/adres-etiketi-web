@@ -10,7 +10,7 @@ export const LABEL_LAYOUT = {
   fontSizePt: 16
 };
 
-export const DEFAULT_SENDER_NAME = 'GÜVEN DENTAL';
+export const DEFAULT_SENDER_NAME = 'Güven Dental';
 export const SENDER_LINE = `GÖN: ${DEFAULT_SENDER_NAME}`;
 export const FOOTER_LINE = 'P.Ö / Ü.A';
 
@@ -378,13 +378,8 @@ export function formatSenderLine() {
   return SENDER_LINE;
 }
 
-export function formatShipmentLine(options = {}) {
-  const parts = [];
-  const note = normalizeSpaces(options.cargoNote || '').replace(/\n/g, ' ');
-  const desi = normalizeSpaces(options.desi || '').replace(/\n/g, ' ');
-  if (note) parts.push(`Not: ${note}`);
-  if (desi) parts.push(`Desi: ${desi}`);
-  return parts.join(' · ');
+export function formatShipmentLine() {
+  return '';
 }
 
 function stripListMarker(line) {
@@ -567,10 +562,8 @@ export function parseRawAddresses(text) {
   })).filter((address) => address.lines.length > 0);
 }
 
-export function clampOffset(value) {
-  const parsed = Number.parseFloat(value);
-  if (!Number.isFinite(parsed)) return 0;
-  return Math.min(3, Math.max(-3, parsed));
+export function clampOffset() {
+  return 0;
 }
 
 export function getPrintableHeight(options = {}) {
@@ -582,11 +575,8 @@ export function estimateLabelHeight(address, options = {}) {
   const lineHeight = fontMm * 1.12;
   const smallLineHeight = fontMm * 0.72;
   const wrappedCount = (address.lines || []).flatMap((line) => wrapLineByCharacters(line, options.maxCharacters ?? 29)).length;
-  const detailLines = String(options.senderDetail || '').trim() ? 1 : 0;
-  const shipmentLines = formatShipmentLine(options) ? 1 : 0;
   const height = LABEL_LAYOUT.padding * 2
     + lineHeight * (1 + wrappedCount + 1)
-    + smallLineHeight * (detailLines + shipmentLines)
     + 2;
   return Math.max(LABEL_LAYOUT.minLabelHeight, height);
 }
