@@ -2,10 +2,8 @@ import {
   LABEL_LAYOUT,
   DEFAULT_SENDER_NAME,
   FOOTER_LINE,
-  clampOffset,
   createDynamicPrintPages,
   formatSenderLine,
-  formatShipmentLine,
   normalizeForMatch,
   parseRawAddresses
 } from './labels.js';
@@ -35,13 +33,6 @@ const elements = {
   csvExportButton: $('csvExportButton'),
   csvTemplateButton: $('csvTemplateButton'),
   csvReport: $('csvReport'),
-  senderNameInput: $('senderNameInput'),
-  senderDetailInput: $('senderDetailInput'),
-  cargoNoteInput: $('cargoNoteInput'),
-  desiInput: $('desiInput'),
-  offsetXInput: $('offsetXInput'),
-  offsetYInput: $('offsetYInput'),
-  cutLinesInput: $('cutLinesInput'),
   searchInput: $('searchInput'),
   selectVisibleButton: $('selectVisibleButton'),
   clearSelectionButton: $('clearSelectionButton'),
@@ -53,8 +44,6 @@ const elements = {
 };
 
 const STORAGE_KEYS = {
-  sender: 'adresEtiket.sender.v1',
-  print: 'adresEtiket.print.v1',
   records: 'adresEtiket.records.v1'
 };
 
@@ -102,18 +91,6 @@ function restoreStoredRecords() {
       .map((address, index) => ({ ...address, index, origin: 'csv' }));
   }
 }
-
-const senderSettings = readStorage(STORAGE_KEYS.sender, {
-  senderName: DEFAULT_SENDER_NAME,
-  senderDetail: '',
-  cargoNote: '',
-  desi: ''
-});
-const printSettings = readStorage(STORAGE_KEYS.print, {
-  offsetX: 0,
-  offsetY: 0,
-  cutLines: false
-});
 
 function hashText(text) {
   let hash = 2166136261;
@@ -173,9 +150,10 @@ function getSelectedAddresses() {
 
 function getOutputOptions() {
   return {
-    ...printSettings,
-    ...senderSettings,
-    senderName: DEFAULT_SENDER_NAME
+    senderName: DEFAULT_SENDER_NAME,
+    offsetX: 0,
+    offsetY: 0,
+    cutLines: false
   };
 }
 
@@ -197,21 +175,9 @@ function createLabel(address) {
   sender.className = 'sender-line';
   sender.textContent = formatSenderLine(options.senderName);
   senderBlock.appendChild(sender);
-  if (options.senderDetail) {
-    const detail = document.createElement('div');
-    detail.className = 'sender-detail';
-    detail.textContent = options.senderDetail;
-    senderBlock.appendChild(detail);
-  }
-
   const content = document.createElement('div');
   content.className = 'address-content';
   content.textContent = address.lines.join('\n');
-
-  const shipmentText = formatShipmentLine(options);
-  const shipment = document.createElement('div');
-  shipment.className = 'shipment-line';
-  shipment.textContent = shipmentText;
 
   const footer = document.createElement('div');
   footer.className = 'footer-line';
@@ -222,24 +188,24 @@ function createLabel(address) {
     box.setAttribute('aria-hidden', 'true');
     return box;
   };
+  const footerGap = document.createElement('span');
+  footerGap.className = 'footer-gap';
+  footerGap.setAttribute('aria-hidden', 'true');
   footer.append(
     document.createTextNode('P.Ö'),
     createFooterCheckbox(),
-    document.createTextNode(' / '),
+    footerGap,
     document.createTextNode('Ü.A'),
     createFooterCheckbox()
   );
 
-  label.append(senderBlock, content);
-  if (shipmentText) label.appendChild(shipment);
-  label.appendChild(footer);
+  label.append(senderBlock, content, footer);
   return label;
 }
 
 function applySheetSettings(sheet) {
-  sheet.style.setProperty('--offset-x', `${clampOffset(printSettings.offsetX)}mm`);
-  sheet.style.setProperty('--offset-y', `${clampOffset(printSettings.offsetY)}mm`);
-  sheet.classList.toggle('show-cut-lines', Boolean(printSettings.cutLines));
+  sheet.style.setProperty('--offset-x', '0mm');
+  sheet.style.setProperty('--offset-y', '0mm');
 }
 
 function measureLabels(printable) {
@@ -307,7 +273,7 @@ function renderPreview() {
   }
 
   const measured = measureLabels(printable);
-  const pages = createDynamicPrintPages(measured, printSettings);
+  const pages = createDynamicPrintPages(measured, getOutputOptions());
   pages.forEach((page) => elements.previewArea.appendChild(createDynamicSheet(page)));
   requestAnimationFrame(updateOverflowWarning);
 }
@@ -385,25 +351,6 @@ function syncManualFromInput() {
   manualAddresses = parseRawAddresses(elements.rawInput.value);
   customSelection = false;
   rebuildAddresses();
-}
-
-function updatePrintSettingsFromUi() {
-  printSettings.offsetX = clampOffset(elements.offsetXInput.value);
-  printSettings.offsetY = clampOffset(elements.offsetYInput.value);
-  printSettings.cutLines = elements.cutLinesInput.checked;
-  elements.offsetXInput.value = printSettings.offsetX;
-  elements.offsetYInput.value = printSettings.offsetY;
-  writeStorage(STORAGE_KEYS.print, printSettings);
-  renderPreview();
-}
-
-function updateSenderSettingsFromUi() {
-  senderSettings.senderName = DEFAULT_SENDER_NAME;
-  senderSettings.senderDetail = elements.senderDetailInput.value.trim();
-  senderSettings.cargoNote = elements.cargoNoteInput.value.trim();
-  senderSettings.desi = elements.desiInput.value.trim();
-  writeStorage(STORAGE_KEYS.sender, senderSettings);
-  renderPreview();
 }
 
 function restoreUndo() {
@@ -578,16 +525,6 @@ async function registerServiceWorker() {
   }
 }
 
-function applyStoredSettingsToUi() {
-  elements.senderNameInput.value = DEFAULT_SENDER_NAME;
-  elements.senderDetailInput.value = senderSettings.senderDetail;
-  elements.cargoNoteInput.value = senderSettings.cargoNote;
-  elements.desiInput.value = senderSettings.desi;
-  elements.offsetXInput.value = clampOffset(printSettings.offsetX);
-  elements.offsetYInput.value = clampOffset(printSettings.offsetY);
-  elements.cutLinesInput.checked = Boolean(printSettings.cutLines);
-}
-
 function bindEvents() {
   elements.rawInput.addEventListener('input', syncManualFromInput);
   elements.wordButton.addEventListener('click', downloadWord);
@@ -598,11 +535,6 @@ function bindEvents() {
   elements.csvFileInput.addEventListener('change', handleCsvFile);
   elements.csvExportButton.addEventListener('click', downloadCsvExport);
   elements.csvTemplateButton.addEventListener('click', downloadCsvTemplate);
-
-  [elements.senderDetailInput, elements.cargoNoteInput, elements.desiInput]
-    .forEach((input) => input.addEventListener('input', updateSenderSettingsFromUi));
-  [elements.offsetXInput, elements.offsetYInput, elements.cutLinesInput]
-    .forEach((input) => input.addEventListener('change', updatePrintSettingsFromUi));
 
   elements.searchInput.addEventListener('input', renderAddressList);
   elements.selectVisibleButton.addEventListener('click', () => {
@@ -648,7 +580,6 @@ function bindEvents() {
 }
 
 function init() {
-  applyStoredSettingsToUi();
   restoreStoredRecords();
   bindEvents();
   updateNetworkStatus();
