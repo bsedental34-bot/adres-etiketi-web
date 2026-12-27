@@ -1,7 +1,7 @@
 {
-  "name": "Adres Etiket",
-  "short_name": "Adres Etiket",
-  "description": "Çevrimdışı çalışan yerel adres etiketi hazırlama uygulaması",
+  "name": "Güven Dental Adres Etiketi",
+  "short_name": "GD Adres",
+  "description": "Güven Dental için çevrimdışı adres etiketi hazırlama uygulaması",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -10,7 +10,10 @@
   "background_color": "#f8fafc",
   "theme_color": "#155e75",
   "lang": "tr",
-  "categories": ["productivity", "utilities"],
+  "categories": [
+    "productivity",
+    "utilities"
+  ],
   "icons": [
     {
       "src": "./assets/icons/icon.svg",
