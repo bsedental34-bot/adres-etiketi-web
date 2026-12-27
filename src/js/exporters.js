@@ -96,48 +96,34 @@ function ellipsize(ctx, text, maxWidth) {
   return `${output}…`;
 }
 
-function drawCheckLine(ctx, x, baseline, fontPx) {
+function drawCheckLine(ctx, x, baseline, fontPx, scale) {
   ctx.fillStyle = '#000';
   let cursor = x;
-  const boxSize = fontPx * 0.82;
+  const boxSize = 6 * scale;
+  const textGap = 1.6 * scale;
+  const optionGap = 15 * scale;
   const drawBox = () => {
-    ctx.lineWidth = Math.max(1.6, fontPx * 0.055);
+    ctx.lineWidth = Math.max(1.6, 0.45 * scale);
     ctx.strokeStyle = '#000';
     ctx.strokeRect(cursor, baseline - boxSize * 0.82, boxSize, boxSize);
-    cursor += boxSize + fontPx * 0.28;
   };
   ctx.fillText('P.Ö', cursor, baseline);
-  cursor += ctx.measureText('P.Ö').width + fontPx * 0.28;
+  cursor += ctx.measureText('P.Ö').width + textGap;
   drawBox();
-  ctx.fillText('/', cursor, baseline);
-  cursor += ctx.measureText('/').width + fontPx * 0.45;
+  cursor += boxSize + optionGap;
   ctx.fillText('Ü.A', cursor, baseline);
-  cursor += ctx.measureText('Ü.A').width + fontPx * 0.28;
+  cursor += ctx.measureText('Ü.A').width + textGap;
   drawBox();
-}
-
-function drawCutFrame(ctx, x, y, width, height) {
-  ctx.save();
-  ctx.strokeStyle = '#777';
-  ctx.lineWidth = 1;
-  ctx.setLineDash([5, 4]);
-  ctx.strokeRect(x, y, width, height);
-  ctx.restore();
 }
 
 function measureLabel(ctx, address, scale, layout, options = {}) {
   const fontPx = (layout.fontSizePt / 72) * 25.4 * scale;
   const lineHeight = fontPx * 1.12;
-  const smallFontPx = fontPx * 0.62;
-  const smallLineHeight = smallFontPx * 1.15;
   const padding = layout.padding * scale;
   const innerWidth = (layout.labelWidth - layout.padding * 2) * scale;
   const wrapped = wrapMeasuredLines(ctx, address.lines || [], innerWidth);
-  const detailLines = String(options.senderDetail || '').trim() ? 1 : 0;
-  const shipmentLines = formatShipmentLine(options) ? 1 : 0;
   const contentHeight = padding * 2
     + lineHeight * (1 + wrapped.length + 1)
-    + smallLineHeight * (detailLines + shipmentLines)
     + lineHeight * 0.35;
   const printableHeightPx = getPrintableHeight(options) * scale;
   const heightPx = Math.max(layout.minLabelHeight * scale, contentHeight);
@@ -156,10 +142,6 @@ function drawLabel(ctx, item, x, y, height, scale, layout, options = {}) {
   const innerWidth = (layout.labelWidth - layout.padding * 2) * scale;
   const fontPx = (layout.fontSizePt / 72) * 25.4 * scale;
   const lineHeight = fontPx * 1.12;
-  const smallFontPx = fontPx * 0.62;
-  const smallLineHeight = smallFontPx * 1.15;
-
-  if (options.cutLines) drawCutFrame(ctx, x, y, width, height);
 
   ctx.font = `${fontPx}px "Arial Black", Arial, sans-serif`;
   ctx.fillStyle = '#000';
@@ -169,18 +151,9 @@ function drawLabel(ctx, item, x, y, height, scale, layout, options = {}) {
   ctx.fillText(formatSenderLine(options.senderName), innerX, cursor, innerWidth);
   cursor += lineHeight * 0.86;
 
-  const senderDetail = String(options.senderDetail || '').trim();
-  if (senderDetail) {
-    ctx.font = `${smallFontPx}px "Arial Black", Arial, sans-serif`;
-    ctx.fillText(senderDetail, innerX, cursor, innerWidth);
-    cursor += smallLineHeight;
-    ctx.font = `${fontPx}px "Arial Black", Arial, sans-serif`;
-  } else {
-    cursor += lineHeight * 0.12;
-  }
+  cursor += lineHeight * 0.12;
 
-  const shipmentLine = formatShipmentLine(options);
-  const reserved = lineHeight + (shipmentLine ? smallLineHeight : 0) + padding * 0.35;
+  const reserved = lineHeight + padding * 0.35;
   const available = y + height - reserved - cursor;
   const maxLines = Math.max(1, Math.floor(available / lineHeight) + 1);
   const wrapped = item.wrapped || wrapMeasuredLines(ctx, item.address.lines || [], innerWidth);
@@ -193,14 +166,7 @@ function drawLabel(ctx, item, x, y, height, scale, layout, options = {}) {
     cursor += lineHeight;
   });
 
-  if (shipmentLine) {
-    ctx.font = `${smallFontPx}px "Arial Black", Arial, sans-serif`;
-    ctx.fillText(shipmentLine, innerX, cursor, innerWidth);
-    cursor += smallLineHeight;
-    ctx.font = `${fontPx}px "Arial Black", Arial, sans-serif`;
-  }
-
-  drawCheckLine(ctx, innerX, cursor, fontPx);
+  drawCheckLine(ctx, innerX, cursor, fontPx, scale);
   return truncated;
 }
 
@@ -225,10 +191,8 @@ function renderPage(page, dpi = 150, options = {}) {
   return { canvas, truncatedCount };
 }
 
-function clampOffsetForPdf(value) {
-  const parsed = Number.parseFloat(value);
-  if (!Number.isFinite(parsed)) return 0;
-  return Math.min(3, Math.max(-3, parsed));
+function clampOffsetForPdf() {
+  return 0;
 }
 
 function streamObject(dictionary, bytes) {
