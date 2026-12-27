@@ -9,7 +9,7 @@
   --primary-strong: #0e7490;
   --warning: #991b1b;
   --shadow: 0 16px 45px rgba(15, 23, 42, 0.08);
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Arial Black";
 }
 
 * { box-sizing: border-box; }
@@ -115,6 +115,8 @@ textarea:focus {
   box-shadow: 0 0 0 3px rgba(14, 116, 144, 0.16);
 }
 
+.entry-help { margin: 7px 0 0; font-size: 0.78rem; }
+
 .format-note {
   margin-top: 12px;
   border-radius: 14px;
@@ -205,10 +207,14 @@ textarea:focus {
   box-shadow: none;
 }
 
-.print-row {
+.print-columns {
   display: grid;
   grid-template-columns: repeat(2, 100mm);
   align-items: start;
+}
+
+.print-column {
+  width: 100mm;
   break-inside: avoid;
   page-break-inside: avoid;
 }
@@ -223,7 +229,7 @@ textarea:focus {
   flex-direction: column;
   color: #000;
   background: #fff;
-  font-family: "Arial Black", Arial, sans-serif;
+  font-family: "Arial Black";
   font-size: 16pt;
   line-height: 1.12;
   border: 0;
@@ -232,36 +238,18 @@ textarea:focus {
   page-break-inside: avoid;
 }
 
-.sender-line,
-.footer-line {
+.sender-line {
   flex: none;
-  font-family: "Arial Black", Arial, sans-serif;
+  font-family: "Arial Black";
   font-size: 16pt;
   line-height: 1.12;
   white-space: nowrap;
+  margin-bottom: 0;
 }
-.sender-line { margin-bottom: 1mm; }
-.footer-line {
-  display: flex;
-  align-items: center;
-  gap: 1.6mm;
-  margin-top: 1.2mm;
-}
-.footer-gap {
-  display: inline-block;
+.blank-line {
   flex: none;
-  width: 15mm;
-  height: 1mm;
-}
-.footer-checkbox {
-  display: inline-block;
-  flex: none;
-  width: 6mm;
-  height: 6mm;
-  border: 0.45mm solid #000;
-  border-radius: 0.35mm;
-  box-sizing: border-box;
-  background: #fff;
+  height: 1.12em;
+  min-height: 1.12em;
 }
 .address-content {
   flex: 0 0 auto;
@@ -269,7 +257,7 @@ textarea:focus {
   overflow: visible;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-family: "Arial Black", Arial, sans-serif;
+  font-family: "Arial Black";
   font-size: 16pt;
   line-height: 1.12;
 }
@@ -297,7 +285,7 @@ textarea:focus {
   .layout { gap: 12px; padding-bottom: 18px; }
   .header-actions { justify-content: flex-start; }
   .actions { grid-template-columns: 1fr; }
-  .format-note { font-size: 0.84rem; padding: 10px; }
+.format-note { font-size: 0.84rem; padding: 10px; }
   .preview-area { padding: 8px; justify-items: start; max-height: 620px; }
   .sheet { transform: scale(0.46); transform-origin: top left; margin-bottom: -160mm; }
 }
@@ -340,7 +328,7 @@ textarea:focus {
     break-after: page;
   }
   .sheet:last-child { break-after: auto; page-break-after: auto; }
-  .print-row,
+  .print-column,
   .label { break-inside: avoid !important; page-break-inside: avoid !important; }
   .label,
   .label.has-overflow {
