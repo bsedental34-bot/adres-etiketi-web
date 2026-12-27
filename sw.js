@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'public-2026-12-26-4da63af2abd1c9d9';
+const CACHE_VERSION = 'public-2026-12-27-72eb97c7094c2fa9';
 const CACHE_NAME = `adres-etiket-${CACHE_VERSION}`;
 const CORE_ASSETS = [
   './',
