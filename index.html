@@ -36,7 +36,7 @@
 
       <label class="raw-label" for="rawAddressInput">
         Adresleri buraya yapıştırın
-        <textarea id="rawAddressInput" rows="9" spellcheck="false" placeholder="Çok satırlı adresleri boş satırla ayırın; boş satır yoksa telefon satırı kaydı kapatır.&#10;&#10;Örnek:&#10;Ahmet Yılmaz, Atatürk Mah. 12. Sok. No: 4 D: 7, Çankaya, Ankara&#10;Ayşe Demir, Cumhuriyet Cad. No: 18, Kadıköy, İstanbul"></textarea>
+        <textarea id="rawAddressInput" rows="8" spellcheck="false" placeholder="Çok satırlı adresleri boş satırla ayırın; boş satır yoksa telefon satırı kaydı kapatır.&#10;&#10;Örnek:&#10;Ahmet Yılmaz, Atatürk Mah. 12. Sok. No: 4 D: 7, Çankaya, Ankara&#10;Ayşe Demir, Cumhuriyet Cad. No: 18, Kadıköy, İstanbul"></textarea>
       </label>
 
       <div class="format-note">
@@ -53,50 +53,6 @@
           <button id="csvTemplateButton" class="secondary" type="button">Şablon indir</button>
         </div>
         <div id="csvReport" class="report-box hidden" aria-live="polite"></div>
-      </div>
-
-      <div class="tool-card">
-        <h3>Gönderici ve kargo</h3>
-        <label class="field-label" for="senderNameInput">Gönderici adı (sabit)
-          <input id="senderNameInput" type="text" maxlength="60" autocomplete="organization" value="GÜVEN DENTAL" readonly disabled>
-        </label>
-        <label class="field-label" for="senderDetailInput">Gönderici ek satırı (isteğe bağlı)
-          <input id="senderDetailInput" type="text" maxlength="90" placeholder="Telefon, adres veya işletme bilgisi">
-        </label>
-        <div class="two-col">
-          <label class="field-label" for="cargoNoteInput">Kargo notu
-            <input id="cargoNoteInput" type="text" maxlength="70" placeholder="Örn. Ziyaretçi teslim">
-          </label>
-          <label class="field-label" for="desiInput">Desi
-            <input id="desiInput" type="text" maxlength="12" inputmode="decimal" placeholder="Örn. 2">
-          </label>
-        </div>
-      </div>
-
-      <div class="tool-card">
-        <h3>Baskı kalibrasyonu</h3>
-        <div class="calibration-grid">
-          <label class="check-label" for="cutLinesInput">
-            <input id="cutLinesInput" type="checkbox">
-            Kesim çizgileri
-          </label>
-          <label class="field-label" for="offsetXInput">Yatay ofset (mm)
-            <input id="offsetXInput" type="number" min="-3" max="3" step="0.5" value="0">
-          </label>
-          <label class="field-label" for="offsetYInput">Dikey ofset (mm)
-            <input id="offsetYInput" type="number" min="-3" max="3" step="0.5" value="0">
-          </label>
-        </div>
-        <details class="print-checklist">
-          <summary>Fiziksel baskı öncesi 5 maddelik kontrol</summary>
-          <ol>
-            <li>Yazıcı ölçeğini <strong>%100 / gerçek boyut</strong> ve kağıdı <strong>A4 dikey</strong> seçin.</li>
-            <li>Kenar boşluğu ekleyen “sayfaya sığdır” seçeneğini kapatın.</li>
-            <li>Etiketlerin A4 içinde iki sütun aktığını ve bir etiketin sayfalar arasında bölünmediğini kontrol edin.</li>
-            <li>Gerekirse x/y ofsetini ±3 mm sınırında 0,5 mm adımlarla düzeltin.</li>
-            <li>Kesim çizgilerini yalnızca kılavuz gerekiyorsa açın.</li>
-          </ol>
-        </details>
       </div>
 
       <div id="overflowWarning" class="warning-box hidden" role="alert"></div>
@@ -134,7 +90,7 @@
       </div>
       <div id="addressList" class="address-list" aria-label="Adres listesi"></div>
 
-      <p class="muted preview-note">Yazdırma ve indirme işlemleri yalnızca seçili adresleri kullanır. Gönderici bloğu her etikette GÜVEN DENTAL olarak sabittir; kesim çizgisi isteğe bağlıdır.</p>
+      <p class="muted preview-note">Yazdırma ve indirme işlemleri yalnızca seçili adresleri kullanır. Gönderici her etikette GÖN: Güven Dental olarak sabittir.</p>
       <div id="previewArea" class="preview-area" aria-live="polite"></div>
     </section>
   </main>
