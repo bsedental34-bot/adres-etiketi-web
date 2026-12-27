@@ -1,9 +1,9 @@
 import {
   LABEL_LAYOUT,
   DEFAULT_SENDER_NAME,
-  FOOTER_LINE,
   createDynamicPrintPages,
   formatSenderLine,
+  getOutputLines,
   normalizeForMatch,
   parseRawAddresses
 } from './labels.js';
@@ -20,6 +20,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const elements = {
   rawInput: $('rawAddressInput'),
+  addAddressButton: $('addAddressButton'),
   addressCount: $('addressCount'),
   overflowWarning: $('overflowWarning'),
   previewArea: $('previewArea'),
@@ -47,6 +48,7 @@ const STORAGE_KEYS = {
   records: 'adresEtiket.records.v1'
 };
 
+let manualEntries = [];
 let manualAddresses = [];
 let csvAddresses = [];
 let addresses = [];
@@ -76,14 +78,18 @@ function writeStorage(key, value) {
 function persistRecords() {
   writeStorage(STORAGE_KEYS.records, {
     rawText: elements.rawInput.value,
+    manualEntries: [...manualEntries],
     csvAddresses: cloneAddressList(csvAddresses)
   });
 }
 
 function restoreStoredRecords() {
-  const stored = readStorage(STORAGE_KEYS.records, { rawText: '', csvAddresses: [] });
+  const stored = readStorage(STORAGE_KEYS.records, { rawText: '', manualEntries: [], csvAddresses: [] });
   if (typeof stored.rawText === 'string' && stored.rawText.trim()) {
     elements.rawInput.value = stored.rawText;
+  }
+  if (Array.isArray(stored.manualEntries)) {
+    manualEntries = stored.manualEntries.filter((entry) => typeof entry === 'string' && entry.trim());
   }
   if (Array.isArray(stored.csvAddresses)) {
     csvAddresses = cloneAddressList(stored.csvAddresses)
@@ -122,6 +128,7 @@ function cloneAddressList(list) {
 function createSnapshot() {
   return {
     rawText: elements.rawInput.value,
+    manualEntries: [...manualEntries],
     csvAddresses: cloneAddressList(csvAddresses),
     selectedIds: [...selectedIds],
     customSelection
@@ -175,31 +182,20 @@ function createLabel(address) {
   sender.className = 'sender-line';
   sender.textContent = formatSenderLine(options.senderName);
   senderBlock.appendChild(sender);
+
+  const senderBlank = document.createElement('div');
+  senderBlank.className = 'blank-line sender-blank';
+  senderBlank.setAttribute('aria-hidden', 'true');
+
   const content = document.createElement('div');
   content.className = 'address-content';
-  content.textContent = address.lines.join('\n');
+  content.textContent = getOutputLines(address).join('\n');
 
-  const footer = document.createElement('div');
-  footer.className = 'footer-line';
-  footer.setAttribute('aria-label', FOOTER_LINE);
-  const createFooterCheckbox = () => {
-    const box = document.createElement('span');
-    box.className = 'footer-checkbox';
-    box.setAttribute('aria-hidden', 'true');
-    return box;
-  };
-  const footerGap = document.createElement('span');
-  footerGap.className = 'footer-gap';
-  footerGap.setAttribute('aria-hidden', 'true');
-  footer.append(
-    document.createTextNode('P.Ö'),
-    createFooterCheckbox(),
-    footerGap,
-    document.createTextNode('Ü.A'),
-    createFooterCheckbox()
-  );
+  const endBlank = document.createElement('div');
+  endBlank.className = 'blank-line address-end-blank';
+  endBlank.setAttribute('aria-hidden', 'true');
 
-  label.append(senderBlock, content, footer);
+  label.append(senderBlock, senderBlank, content, endBlank);
   return label;
 }
 
@@ -231,18 +227,20 @@ function createDynamicSheet(page) {
   const sheet = document.createElement('div');
   sheet.className = 'sheet';
   applySheetSettings(sheet);
-  page.rows.forEach((row) => {
-    const rowElement = document.createElement('div');
-    rowElement.className = 'print-row';
-    rowElement.style.minHeight = `${row.height}mm`;
-    row.cells.forEach((cell) => {
+  const columnsElement = document.createElement('div');
+  columnsElement.className = 'print-columns';
+  page.columns.forEach((column) => {
+    const columnElement = document.createElement('div');
+    columnElement.className = 'print-column';
+    column.cells.forEach((cell) => {
       const label = createLabel(cell.address);
       label.dataset.addressIndex = String(cell.address.index + 1);
       label.style.minHeight = `${cell.height}mm`;
-      rowElement.appendChild(label);
+      columnElement.appendChild(label);
     });
-    sheet.appendChild(rowElement);
+    columnsElement.appendChild(columnElement);
   });
+  sheet.appendChild(columnsElement);
   return sheet;
 }
 
@@ -347,19 +345,42 @@ function rebuildAddresses(options = {}) {
   renderAll();
 }
 
+function parseStoredManualEntries() {
+  return manualEntries.flatMap((entry) => parseRawAddresses(entry).map((address) => ({ ...address, origin: 'manual' })));
+}
+
+function parseDraftAddresses() {
+  return parseRawAddresses(elements.rawInput.value).map((address) => ({ ...address, origin: 'draft' }));
+}
+
 function syncManualFromInput() {
-  manualAddresses = parseRawAddresses(elements.rawInput.value);
-  customSelection = false;
-  rebuildAddresses();
+  manualAddresses = [...parseStoredManualEntries(), ...parseDraftAddresses()];
+  rebuildAddresses({ selectAdded: true });
+}
+
+function addCurrentAddress() {
+  const parsed = parseRawAddresses(elements.rawInput.value);
+  if (!parsed.length) {
+    setStatus('Önce eklenecek adresi yazın.');
+    elements.rawInput.focus();
+    return;
+  }
+  pushUndo();
+  manualEntries.push(...parsed.map((address) => address.raw));
+  elements.rawInput.value = '';
+  syncManualFromInput();
+  setStatus(`${parsed.length} adres listeye eklendi. Yeni adres girebilirsiniz.`);
+  elements.rawInput.focus();
 }
 
 function restoreUndo() {
   const snapshot = undoStack.pop();
   if (!snapshot) return;
   elements.rawInput.value = snapshot.rawText;
-  manualAddresses = parseRawAddresses(snapshot.rawText);
+  manualEntries = [...(snapshot.manualEntries || [])];
   csvAddresses = cloneAddressList(snapshot.csvAddresses);
   customSelection = snapshot.customSelection;
+  manualAddresses = [...parseStoredManualEntries(), ...parseDraftAddresses()];
   addresses = assignAddressIds([...manualAddresses, ...csvAddresses]);
   selectedIds = new Set(snapshot.selectedIds);
   elements.undoButton.disabled = undoStack.length === 0;
@@ -378,9 +399,10 @@ function deleteSelectedAddresses() {
 
   pushUndo();
   const remaining = addresses.filter((address) => !selectedIds.has(address.id));
-  manualAddresses = remaining.filter((address) => address.origin === 'manual');
+  manualEntries = remaining.filter((address) => address.origin === 'manual').map((address) => address.raw);
   csvAddresses = remaining.filter((address) => address.origin === 'csv');
-  elements.rawInput.value = manualAddresses.map((address) => address.raw).join('\n\n');
+  elements.rawInput.value = remaining.filter((address) => address.origin === 'draft').map((address) => address.raw).join('\n\n');
+  manualAddresses = remaining.filter((address) => address.origin === 'manual' || address.origin === 'draft');
   rebuildAddresses();
   setStatus(`${selected.length} adres silindi. Gerekirse Geri Al kullanın.`);
 }
@@ -527,6 +549,13 @@ async function registerServiceWorker() {
 
 function bindEvents() {
   elements.rawInput.addEventListener('input', syncManualFromInput);
+  elements.addAddressButton.addEventListener('click', addCurrentAddress);
+  elements.rawInput.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+      event.preventDefault();
+      addCurrentAddress();
+    }
+  });
   elements.wordButton.addEventListener('click', downloadWord);
   elements.pdfButton.addEventListener('click', downloadPdf);
   elements.printButton.addEventListener('click', () => window.print());
