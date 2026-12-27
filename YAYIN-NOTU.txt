@@ -1,5 +1,5 @@
 Adres Etiket statik web yayin paketi
-Olusturma: 2026-12-27T12:48:57.985Z
-Paket parmak izi: 72eb97c7094c2fa9
+Olusturma: 2026-12-27T12:53:33.570Z
+Paket parmak izi: 786961600db8e4d4
 Bu pakette parola, erisim anahtari veya kimlik dogrulama istemi yoktur.
 Uygulama statik olarak calisir; adresler cihaz disina gonderilmez.
