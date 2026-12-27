@@ -14,9 +14,7 @@
 <body>
   <header class="app-header">
     <div>
-      <p class="eyebrow">Çevrimdışı PWA</p>
       <h1>Adres Etiket</h1>
-      <p class="subtitle">Adresleri yapıştırın veya CSV ile içe aktarın; A4 üzerinde içeriğe göre uzayan dinamik 2 sütun etiketler oluşturun.</p>
     </div>
     <div class="header-actions">
       <span id="networkStatus" class="status-pill">Çevrimiçi</span>
@@ -28,22 +26,17 @@
     <section class="panel input-panel" aria-labelledby="inputTitle">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">Girdi</p>
-          <h2 id="inputTitle">Adresler ve CSV</h2>
+          <h2 id="inputTitle">Adresler</h2>
         </div>
         <span id="addressCount" class="count-badge">0 adres</span>
       </div>
 
       <label class="raw-label" for="rawAddressInput">
         Adresleri buraya yapıştırın
-        <textarea id="rawAddressInput" rows="8" spellcheck="false" placeholder="Çok satırlı adresleri boş satırla ayırın; boş satır yoksa telefon satırı kaydı kapatır.&#10;&#10;Örnek:&#10;Ahmet Yılmaz, Atatürk Mah. 12. Sok. No: 4 D: 7, Çankaya, Ankara&#10;Ayşe Demir, Cumhuriyet Cad. No: 18, Kadıköy, İstanbul"></textarea>
+        <textarea id="rawAddressInput" rows="8" spellcheck="false" placeholder="Adresi yapıştırın…"></textarea>
       </label>
 
-      <div class="format-note">
-        <strong>Otomatik düzenleme:</strong> numaralı liste, boş satırla ayrılmış blok, telefonla kapanan çok satırlı blok, noktalı virgül ve virgülle yazılmış adresler desteklenir. Liste anında güncellenir.
-      </div>
-
-      <div class="tool-card">
+      <div class="tool-card hidden" hidden>
         <h3>CSV içe / dışa aktarma</h3>
         <p class="muted">Excel ve Türkçe karakterlerle uyumlu, UTF-8 BOM'lu, noktalı virgül ayraçlı CSV kullanılır.</p>
         <input id="csvFileInput" class="hidden" type="file" accept=".csv,text/csv">
@@ -67,14 +60,12 @@
     <section class="panel preview-panel" aria-labelledby="previewTitle">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">Liste ve önizleme</p>
-          <h2 id="previewTitle">A4 · dinamik 2 sütun</h2>
+          <h2 id="previewTitle">Önizleme</h2>
         </div>
-        <span class="spec-badge">Arial Black · en az 16 pt · dinamik yükseklik</span>
       </div>
 
       <div class="selection-tools">
-        <label class="search-label" for="searchInput">Hızlı ara
+        <label class="search-label hidden" for="searchInput">Hızlı ara
           <input id="searchInput" type="search" placeholder="İsim, semt, şehir veya not ara">
         </label>
         <div class="mini-actions selection-buttons">
@@ -89,15 +80,9 @@
         <span id="statusMessage" class="muted" aria-live="polite"></span>
       </div>
       <div id="addressList" class="address-list" aria-label="Adres listesi"></div>
-
-      <p class="muted preview-note">Yazdırma ve indirme işlemleri yalnızca seçili adresleri kullanır. Gönderici her etikette GÖN: Güven Dental olarak sabittir.</p>
       <div id="previewArea" class="preview-area" aria-live="polite"></div>
     </section>
   </main>
-
-  <footer class="app-footer">
-    <p>Uygulama çevrimdışı çalışır; adresler dosyaya dönüştürülürken cihazınızdan ayrılmaz.</p>
-  </footer>
 
   <script type="module" src="./src/js/app.js"></script>
 </body>

@@ -123,7 +123,7 @@ function measureLabel(ctx, address, scale, layout, options = {}) {
   const innerWidth = (layout.labelWidth - layout.padding * 2) * scale;
   const wrapped = wrapMeasuredLines(ctx, address.lines || [], innerWidth);
   const contentHeight = padding * 2
-    + lineHeight * (1 + wrapped.length + 1)
+    + lineHeight * (2 + wrapped.length + 1)
     + lineHeight * 0.35;
   const printableHeightPx = getPrintableHeight(options) * scale;
   const heightPx = Math.max(layout.minLabelHeight * scale, contentHeight);
@@ -143,15 +143,13 @@ function drawLabel(ctx, item, x, y, height, scale, layout, options = {}) {
   const fontPx = (layout.fontSizePt / 72) * 25.4 * scale;
   const lineHeight = fontPx * 1.12;
 
-  ctx.font = `${fontPx}px "Arial Black", Arial, sans-serif`;
+  ctx.font = `900 ${fontPx}px "Arial Black", Arial, sans-serif`;
   ctx.fillStyle = '#000';
   ctx.textBaseline = 'alphabetic';
 
   let cursor = y + padding + fontPx;
   ctx.fillText(formatSenderLine(options.senderName), innerX, cursor, innerWidth);
-  cursor += lineHeight * 0.86;
-
-  cursor += lineHeight * 0.12;
+  cursor += lineHeight * 2;
 
   const reserved = lineHeight + padding * 0.35;
   const available = y + height - reserved - cursor;
@@ -254,7 +252,7 @@ export async function createPdfFile(addresses, options = {}) {
   const measureCanvas = document.createElement('canvas');
   const measureCtx = measureCanvas.getContext('2d');
   const fontPx = (LABEL_LAYOUT.fontSizePt / 72) * 25.4 * scale;
-  measureCtx.font = `${fontPx}px "Arial Black", Arial, sans-serif`;
+  measureCtx.font = `900 ${fontPx}px "Arial Black", Arial, sans-serif`;
   const measured = addresses.map((address) => measureLabel(measureCtx, address, scale, LABEL_LAYOUT, options));
   const pages = createDynamicPrintPages(measured, options);
   const pageCanvases = [];
