@@ -225,6 +225,7 @@ textarea:focus {
   background: #fff;
   font-family: "Arial Black", Arial, sans-serif;
   font-size: 16pt;
+  font-weight: 900;
   line-height: 1.12;
   border: 0;
   overflow-wrap: anywhere;
@@ -237,10 +238,11 @@ textarea:focus {
   flex: none;
   font-family: "Arial Black", Arial, sans-serif;
   font-size: 16pt;
+  font-weight: 900;
   line-height: 1.12;
   white-space: nowrap;
 }
-.sender-line { margin-bottom: 1mm; }
+.sender-line { margin-bottom: 0; }
 .footer-line {
   display: flex;
   align-items: center;
@@ -271,6 +273,7 @@ textarea:focus {
   overflow-wrap: anywhere;
   font-family: "Arial Black", Arial, sans-serif;
   font-size: 16pt;
+  font-weight: 900;
   line-height: 1.12;
 }
 
@@ -473,7 +476,7 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--primary)
 
 .sender-block {
   flex: none;
-  margin-bottom: 1mm;
+  margin-bottom: 1.12em;
 }
 @media (max-width: 760px) {
   .selection-tools { grid-template-columns: 1fr; }
