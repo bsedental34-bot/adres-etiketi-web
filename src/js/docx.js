@@ -122,7 +122,7 @@ function mmToTwips(mm) {
 
 function paragraphXml(text, options = {}) {
   const before = options.before ?? 0;
-  const line = options.line ?? 320;
+  const line = options.line ?? 358;
   const fontSize = options.fontSize ?? 32;
   const escaped = xmlEscape(text);
   return `<w:p><w:pPr><w:spacing w:before="${before}" w:after="0" w:line="${line}" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Black" w:hAnsi="Arial Black" w:eastAsia="Arial Black" w:cs="Arial Black"/><w:b/><w:sz w:val="${fontSize}"/><w:szCs w:val="${fontSize}"/></w:rPr><w:t xml:space="preserve">${escaped}</w:t></w:r></w:p>`;
@@ -164,6 +164,7 @@ function labelCellXml(address, options = {}) {
 
   const paragraphs = [
     paragraphXml(formatSenderLine(options.senderName)),
+    paragraphXml(''),
     ...(address.lines || []).map((line) => paragraphXml(line))
   ];
   return `<w:tc><w:tcPr><w:tcW w:w="${mmToTwips(LABEL_LAYOUT.labelWidth)}" w:type="dxa"/><w:vAlign w:val="top"/><w:tcMar><w:top w:w="283" w:type="dxa"/><w:start w:w="283" w:type="dxa"/><w:left w:w="283" w:type="dxa"/><w:bottom w:w="283" w:type="dxa"/><w:end w:w="283" w:type="dxa"/><w:right w:w="283" w:type="dxa"/></w:tcMar></w:tcPr>${paragraphs.join('')}${footerTableXml()}${paragraphXml('', { fontSize: 2, line: 20 })}</w:tc>`;

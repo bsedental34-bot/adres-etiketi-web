@@ -576,7 +576,7 @@ export function estimateLabelHeight(address, options = {}) {
   const smallLineHeight = fontMm * 0.72;
   const wrappedCount = (address.lines || []).flatMap((line) => wrapLineByCharacters(line, options.maxCharacters ?? 29)).length;
   const height = LABEL_LAYOUT.padding * 2
-    + lineHeight * (1 + wrappedCount + 1)
+    + lineHeight * (2 + wrappedCount + 1)
     + 2;
   return Math.max(LABEL_LAYOUT.minLabelHeight, height);
 }

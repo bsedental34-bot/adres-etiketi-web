@@ -157,7 +157,7 @@ function getOutputOptions() {
   };
 }
 
-function createEmptyState(message = 'Adresleri yapıştırdığınızda A4 etiket önizlemesi burada görünecek.') {
+function createEmptyState(message = 'Adres önizlemesi burada görünecek.') {
   const empty = document.createElement('div');
   empty.className = 'empty-state preview-empty';
   empty.textContent = message;
@@ -266,7 +266,7 @@ function renderPreview() {
   if (!printable.length) {
     const message = addresses.length
       ? 'Hiç adres seçilmedi. A4 çıktısı için listeden en az bir adres seçin.'
-      : 'Adresleri yapıştırdığınızda veya CSV içe aktardığınızda A4 etiket önizlemesi burada görünecek.';
+      : 'Adres önizlemesi burada görünecek.';
     elements.previewArea.appendChild(createEmptyState(message));
     elements.overflowWarning.classList.add('hidden');
     return;
