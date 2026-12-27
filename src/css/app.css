@@ -461,7 +461,7 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--primary)
 
 .sender-block {
   flex: none;
-  margin-bottom: 1mm;
+  margin-bottom: 0;
 }
 @media (max-width: 760px) {
   .selection-tools { grid-template-columns: 1fr; }
