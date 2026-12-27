@@ -3,7 +3,7 @@ import {
   createDynamicPrintPages,
   getPrintableHeight,
   formatSenderLine,
-  formatShipmentLine
+  getOutputLines
 } from './labels.js';
 import { createDocxFile } from './docx.js';
 
@@ -96,35 +96,14 @@ function ellipsize(ctx, text, maxWidth) {
   return `${output}…`;
 }
 
-function drawCheckLine(ctx, x, baseline, fontPx, scale) {
-  ctx.fillStyle = '#000';
-  let cursor = x;
-  const boxSize = 6 * scale;
-  const textGap = 1.6 * scale;
-  const optionGap = 15 * scale;
-  const drawBox = () => {
-    ctx.lineWidth = Math.max(1.6, 0.45 * scale);
-    ctx.strokeStyle = '#000';
-    ctx.strokeRect(cursor, baseline - boxSize * 0.82, boxSize, boxSize);
-  };
-  ctx.fillText('P.Ö', cursor, baseline);
-  cursor += ctx.measureText('P.Ö').width + textGap;
-  drawBox();
-  cursor += boxSize + optionGap;
-  ctx.fillText('Ü.A', cursor, baseline);
-  cursor += ctx.measureText('Ü.A').width + textGap;
-  drawBox();
-}
-
 function measureLabel(ctx, address, scale, layout, options = {}) {
   const fontPx = (layout.fontSizePt / 72) * 25.4 * scale;
   const lineHeight = fontPx * 1.12;
   const padding = layout.padding * scale;
   const innerWidth = (layout.labelWidth - layout.padding * 2) * scale;
-  const wrapped = wrapMeasuredLines(ctx, address.lines || [], innerWidth);
+  const wrapped = wrapMeasuredLines(ctx, getOutputLines(address), innerWidth);
   const contentHeight = padding * 2
-    + lineHeight * (1 + wrapped.length + 1)
-    + lineHeight * 0.35;
+    + lineHeight * (wrapped.length + 3);
   const printableHeightPx = getPrintableHeight(options) * scale;
   const heightPx = Math.max(layout.minLabelHeight * scale, contentHeight);
   return {
@@ -136,27 +115,24 @@ function measureLabel(ctx, address, scale, layout, options = {}) {
 }
 
 function drawLabel(ctx, item, x, y, height, scale, layout, options = {}) {
-  const width = layout.labelWidth * scale;
   const padding = layout.padding * scale;
   const innerX = x + padding;
   const innerWidth = (layout.labelWidth - layout.padding * 2) * scale;
   const fontPx = (layout.fontSizePt / 72) * 25.4 * scale;
   const lineHeight = fontPx * 1.12;
 
-  ctx.font = `${fontPx}px "Arial Black", Arial, sans-serif`;
+  ctx.font = `${fontPx}px "Arial Black"`;
   ctx.fillStyle = '#000';
   ctx.textBaseline = 'alphabetic';
 
   let cursor = y + padding + fontPx;
   ctx.fillText(formatSenderLine(options.senderName), innerX, cursor, innerWidth);
-  cursor += lineHeight * 0.86;
-
-  cursor += lineHeight * 0.12;
+  cursor += lineHeight * 2;
 
   const reserved = lineHeight + padding * 0.35;
   const available = y + height - reserved - cursor;
   const maxLines = Math.max(1, Math.floor(available / lineHeight) + 1);
-  const wrapped = item.wrapped || wrapMeasuredLines(ctx, item.address.lines || [], innerWidth);
+  const wrapped = item.wrapped || wrapMeasuredLines(ctx, getOutputLines(item.address), innerWidth);
   const truncated = wrapped.length > maxLines;
   const visible = wrapped.slice(0, maxLines);
   if (truncated) visible[visible.length - 1] = ellipsize(ctx, visible[visible.length - 1], innerWidth);
@@ -166,7 +142,6 @@ function drawLabel(ctx, item, x, y, height, scale, layout, options = {}) {
     cursor += lineHeight;
   });
 
-  drawCheckLine(ctx, innerX, cursor, fontPx, scale);
   return truncated;
 }
 
@@ -179,14 +154,14 @@ function renderPage(page, dpi = 150, options = {}) {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   let truncatedCount = 0;
-  let cursorY = (LABEL_LAYOUT.margin + clampOffsetForPdf(options.offsetY)) * scale;
-  page.rows.forEach((row) => {
-    row.cells.forEach((cell, column) => {
-      const x = (LABEL_LAYOUT.margin + clampOffsetForPdf(options.offsetX) + column * LABEL_LAYOUT.labelWidth) * scale;
+  page.columns.forEach((column, columnIndex) => {
+    let cursorY = (LABEL_LAYOUT.margin + clampOffsetForPdf(options.offsetY)) * scale;
+    column.cells.forEach((cell) => {
+      const x = (LABEL_LAYOUT.margin + clampOffsetForPdf(options.offsetX) + columnIndex * LABEL_LAYOUT.labelWidth) * scale;
       const height = cell.height * scale;
       if (drawLabel(ctx, cell, x, cursorY, height, scale, LABEL_LAYOUT, options)) truncatedCount += 1;
+      cursorY += cell.height * scale;
     });
-    cursorY += row.height * scale;
   });
   return { canvas, truncatedCount };
 }
@@ -254,7 +229,7 @@ export async function createPdfFile(addresses, options = {}) {
   const measureCanvas = document.createElement('canvas');
   const measureCtx = measureCanvas.getContext('2d');
   const fontPx = (LABEL_LAYOUT.fontSizePt / 72) * 25.4 * scale;
-  measureCtx.font = `${fontPx}px "Arial Black", Arial, sans-serif`;
+  measureCtx.font = `${fontPx}px "Arial Black"`;
   const measured = addresses.map((address) => measureLabel(measureCtx, address, scale, LABEL_LAYOUT, options));
   const pages = createDynamicPrintPages(measured, options);
   const pageCanvases = [];
