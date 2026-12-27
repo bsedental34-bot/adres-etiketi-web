@@ -1,0 +1,298 @@
+import { normalizeForMatch, normalizeUppercaseText } from './labels.js';
+
+export const CUSTOMER_DB_FILE = 'guven-dental-adres-veritabani.json';
+export const CUSTOMER_DB_VERSION = 1;
+
+export function normalizePhoneDigits(value) {
+  const digits = String(value ?? '').replace(/\D/g, '');
+  let national = digits;
+  if (national.startsWith('0090')) national = national.slice(4);
+  else if (national.startsWith('90') && national.length >= 12) national = national.slice(2);
+  else if (national.startsWith('0')) national = national.slice(1);
+  return /^[2345]\d{9}$/.test(national) ? national : '';
+}
+
+export function createEmptyDatabase() {
+  return { version: CUSTOMER_DB_VERSION, updatedAt: '', customers: [] };
+}
+
+function cleanText(value, singleLine = false) {
+  return normalizeUppercaseText(value || '', { singleLine });
+}
+
+export function districtCityFromParts(district, city, fallback = '') {
+  const cleanDistrict = cleanText(district, true);
+  const cleanCity = cleanText(city, true);
+  if (cleanDistrict && cleanCity) return `${cleanDistrict} / ${cleanCity}`;
+  return cleanText(fallback || cleanCity || cleanDistrict, true);
+}
+
+export function splitDistrictCity(value) {
+  const pieces = cleanText(value, true).split('/').map((piece) => piece.trim()).filter(Boolean);
+  if (pieces.length >= 2) return { district: pieces.slice(0, -1).join(' / '), city: pieces.at(-1) };
+  return { district: pieces[0] || '', city: '' };
+}
+
+export function normalizeCustomer(input, now = new Date().toISOString()) {
+  const districtCityInput = cleanText(input.districtCity || '', true);
+  const split = splitDistrictCity(districtCityInput);
+  const district = cleanText(input.district || split.district || '', true);
+  const city = cleanText(input.city || split.city || '', true);
+  const phone = cleanText(input.phone || '', true);
+  return {
+    id: input.id || crypto.randomUUID?.() || `musteri-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    recipient: cleanText(input.recipient || '', true),
+    address: cleanText(input.address || ''),
+    district,
+    city,
+    districtCity: districtCityFromParts(district, city, districtCityInput),
+    phone,
+    phoneNormalized: normalizePhoneDigits(phone),
+    clinic: cleanText(input.clinic || ''),
+    createdAt: input.createdAt || now,
+    updatedAt: input.updatedAt || now,
+    revision: Math.max(1, Number(input.revision) || 1),
+    deleted: Boolean(input.deleted),
+    deletedAt: input.deletedAt || '',
+    conflictHistory: Array.isArray(input.conflictHistory) ? input.conflictHistory.map((entry) => ({ ...entry })) : []
+  };
+}
+
+export function serializeDatabase(database) {
+  const clean = normalizeDatabase(database);
+  return `${JSON.stringify(clean, null, 2)}\n`;
+}
+
+export function parseDatabase(text) {
+  if (!String(text || '').trim()) return createEmptyDatabase();
+  const parsed = JSON.parse(text);
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.customers)) return createEmptyDatabase();
+  return normalizeDatabase(parsed);
+}
+
+function timeOf(customer) {
+  return Date.parse(customer.updatedAt || customer.deletedAt || customer.createdAt || '') || 0;
+}
+
+function mergeCustomerPair(first, second) {
+  if (!first) return second;
+  if (!second) return first;
+  const newer = timeOf(first) >= timeOf(second) ? first : second;
+  const older = newer === first ? second : first;
+  const merged = { ...older, ...newer };
+  const histories = [...(older.conflictHistory || []), ...(newer.conflictHistory || [])];
+  if (!newer.deleted) {
+    const conflicting = {};
+    for (const field of ['recipient', 'address', 'district', 'city', 'districtCity', 'phone', 'clinic']) {
+      if (!merged[field] && older[field]) merged[field] = older[field];
+      else if (older[field] && newer[field] && normalizeForMatch(older[field]) !== normalizeForMatch(newer[field])) conflicting[field] = older[field];
+    }
+    if (Object.keys(conflicting).length) {
+      histories.push({
+        archivedAt: new Date().toISOString(),
+        reason: 'sync-merge',
+        customerId: older.id || '',
+        updatedAt: older.updatedAt || '',
+        fields: conflicting
+      });
+    }
+    if (!merged.phoneNormalized) merged.phoneNormalized = normalizePhoneDigits(merged.phone);
+  }
+  const seenHistories = new Set();
+  merged.conflictHistory = histories.filter((entry) => {
+    const key = JSON.stringify(entry);
+    if (seenHistories.has(key)) return false;
+    seenHistories.add(key);
+    return true;
+  }).slice(-20);
+  merged.revision = Math.max(Number(first.revision) || 1, Number(second.revision) || 1);
+  merged.createdAt = timeOf({ updatedAt: first.createdAt }) <= timeOf({ updatedAt: second.createdAt }) ? (first.createdAt || second.createdAt) : (second.createdAt || first.createdAt);
+  return normalizeCustomer(merged, merged.updatedAt || new Date().toISOString());
+}
+
+export function customerDedupeKey(customer) {
+  if (customer.phoneNormalized) return `tel:${customer.phoneNormalized}`;
+  const recipient = normalizeForMatch(customer.recipient || '');
+  const address = normalizeForMatch(customer.address || '');
+  return recipient && address ? `kisi-adres:${recipient}|${address}` : `id:${customer.id}`;
+}
+
+function visibleCustomer(customer) {
+  return !customer.deleted && (customer.recipient || customer.address || customer.phone);
+}
+
+export function normalizeDatabase(database) {
+  const source = database && typeof database === 'object' ? database : createEmptyDatabase();
+  const byId = new Map();
+  (source.customers || []).forEach((raw) => {
+    if (!raw || typeof raw !== 'object') return;
+    const customer = normalizeCustomer(raw, raw.updatedAt || '');
+    if (!customer.id) return;
+    if (customer.deleted) {
+      byId.set(customer.id, mergeCustomerPair(byId.get(customer.id), {
+        id: customer.id,
+        recipient: '',
+        address: '',
+        district: '',
+        city: '',
+        districtCity: '',
+        phone: '',
+        phoneNormalized: '',
+        clinic: '',
+        createdAt: customer.createdAt,
+        updatedAt: customer.updatedAt,
+        revision: customer.revision,
+        deleted: true,
+        deletedAt: customer.deletedAt || customer.updatedAt
+      }));
+    } else if (visibleCustomer(customer)) {
+      byId.set(customer.id, mergeCustomerPair(byId.get(customer.id), customer));
+    }
+  });
+
+  const byKey = new Map();
+  [...byId.values()].forEach((customer) => {
+    const key = customer.deleted ? `deleted:${customer.id}` : customerDedupeKey(customer);
+    byKey.set(key, mergeCustomerPair(byKey.get(key), customer));
+  });
+  const customers = [...byKey.values()].sort((a, b) => normalizeForMatch(a.recipient).localeCompare(normalizeForMatch(b.recipient), 'tr-TR'));
+  return {
+    version: CUSTOMER_DB_VERSION,
+    updatedAt: source.updatedAt || '',
+    customers
+  };
+}
+
+export function mergeDatabases(localDatabase, remoteDatabase) {
+  return normalizeDatabase({
+    version: CUSTOMER_DB_VERSION,
+    updatedAt: new Date().toISOString(),
+    customers: [...(localDatabase?.customers || []), ...(remoteDatabase?.customers || [])]
+  });
+}
+
+function sameCustomerData(first, second) {
+  return ['recipient', 'address', 'district', 'city', 'districtCity', 'phone', 'phoneNormalized', 'clinic'].every((field) => (first[field] || '') === (second[field] || ''));
+}
+
+export function upsertCustomer(database, input, options = {}) {
+  const now = new Date().toISOString();
+  const incoming = normalizeCustomer(input, now);
+  const clean = normalizeDatabase(database);
+  const key = customerDedupeKey(incoming);
+  const existingIndex = clean.customers.findIndex((customer) => !customer.deleted && customerDedupeKey(customer) === key);
+  if (existingIndex < 0) {
+    clean.customers.push(incoming);
+    clean.updatedAt = now;
+    return { database: normalizeDatabase(clean), customer: incoming, created: true, updated: false, duplicate: false };
+  }
+  const existing = clean.customers[existingIndex];
+  if (sameCustomerData(existing, incoming)) {
+    return { database: clean, customer: existing, created: false, updated: false, duplicate: true };
+  }
+  if (options.overwrite) {
+    const updated = normalizeCustomer({ ...existing, ...input, id: existing.id, createdAt: existing.createdAt, updatedAt: now, revision: existing.revision + 1 }, now);
+    clean.customers[existingIndex] = updated;
+    clean.updatedAt = now;
+    return { database: normalizeDatabase(clean), customer: updated, created: false, updated: true, duplicate: false };
+  }
+  const filled = { ...existing };
+  for (const field of ['recipient', 'address', 'district', 'city', 'districtCity', 'phone', 'clinic']) {
+    if (!filled[field] && incoming[field]) filled[field] = incoming[field];
+  }
+  if (!sameCustomerData(existing, filled)) {
+    filled.updatedAt = now;
+    filled.revision = existing.revision + 1;
+    clean.customers[existingIndex] = normalizeCustomer(filled, now);
+    clean.updatedAt = now;
+    return { database: normalizeDatabase(clean), customer: clean.customers[existingIndex], created: false, updated: true, duplicate: true };
+  }
+  return { database: clean, customer: existing, created: false, updated: false, duplicate: true };
+}
+
+export function updateCustomerById(database, id, input) {
+  const now = new Date().toISOString();
+  const clean = normalizeDatabase(database);
+  const index = clean.customers.findIndex((customer) => customer.id === id && !customer.deleted);
+  if (index < 0) return { database: clean, customer: null, updated: false };
+  const current = clean.customers[index];
+  const updated = normalizeCustomer({ ...current, ...input, id: current.id, createdAt: current.createdAt, updatedAt: now, revision: current.revision + 1 }, now);
+  clean.customers[index] = updated;
+  clean.updatedAt = now;
+  return { database: normalizeDatabase(clean), customer: updated, updated: true };
+}
+
+export function deleteCustomerById(database, id) {
+  const now = new Date().toISOString();
+  const clean = normalizeDatabase(database);
+  const index = clean.customers.findIndex((customer) => customer.id === id && !customer.deleted);
+  if (index < 0) return { database: clean, deleted: false };
+  const current = clean.customers[index];
+  clean.customers[index] = {
+    id: current.id,
+    recipient: '',
+    address: '',
+    district: '',
+    city: '',
+    districtCity: '',
+    phone: '',
+    phoneNormalized: '',
+    clinic: '',
+    createdAt: current.createdAt,
+    updatedAt: now,
+    revision: current.revision + 1,
+    deleted: true,
+    deletedAt: now
+  };
+  clean.updatedAt = now;
+  return { database: normalizeDatabase(clean), deleted: true };
+}
+
+function looseText(text) {
+  return normalizeForMatch(text).replace(/[çğıöşüâîû]/g, (char) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' }[char]));
+}
+
+function scoreTextMatch(customer, query) {
+  const normalizedQuery = normalizeForMatch(query);
+  if (!normalizedQuery) return 0;
+  const recipient = normalizeForMatch(customer.recipient);
+  const clinic = normalizeForMatch(customer.clinic);
+  const looseQuery = looseText(query);
+  const looseRecipient = looseText(customer.recipient);
+  const looseClinic = looseText(customer.clinic);
+  const terms = normalizedQuery.split(/\s+/).filter(Boolean);
+  const looseTerms = looseQuery.split(/\s+/).filter(Boolean);
+  if (!terms.length) return 0;
+  if (recipient === normalizedQuery || looseRecipient === looseQuery) return 100;
+  if (recipient.includes(normalizedQuery) || looseRecipient.includes(looseQuery)) return 80;
+  if (terms.every((term) => recipient.includes(term)) || looseTerms.every((term) => looseRecipient.includes(term))) return 60;
+  if (clinic.includes(normalizedQuery) || looseClinic.includes(looseQuery)) return 20;
+  return 0;
+}
+
+export function searchCustomers(database, query, limit = 8) {
+  const customers = (database?.customers || []).filter((customer) => !customer.deleted);
+  const text = String(query || '').trim();
+  if (!text) return customers.slice(0, limit);
+  let digits = normalizePhoneDigits(text) || text.replace(/\D/g, '');
+  if (digits.startsWith('90') && digits.length > 10) digits = digits.slice(2);
+  if (digits.startsWith('0')) digits = digits.slice(1);
+  return customers.map((customer) => {
+    let score = scoreTextMatch(customer, text);
+    if (digits.length >= 3 && customer.phoneNormalized) {
+      if (customer.phoneNormalized === digits) score = Math.max(score, 100);
+      else if (customer.phoneNormalized.includes(digits)) score = Math.max(score, 85);
+    }
+    return { customer, score };
+  }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score || normalizeForMatch(a.customer.recipient).localeCompare(normalizeForMatch(b.customer.recipient), 'tr-TR')).slice(0, limit).map((item) => item.customer);
+}
+
+export function customerToInputBlock(customer) {
+  return [
+    customer.recipient,
+    customer.address,
+    customer.districtCity,
+    customer.phone,
+    customer.clinic
+  ].filter(Boolean).join('\n');
+}
