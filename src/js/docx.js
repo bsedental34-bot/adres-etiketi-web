@@ -1,8 +1,7 @@
 import {
   LABEL_LAYOUT,
   clampOffset,
-  formatSenderLine,
-  formatShipmentLine
+  formatSenderLine
 } from './labels.js';
 
 const encoder = new TextEncoder();
@@ -133,19 +132,41 @@ function emptyCellXml() {
   return `<w:tc><w:tcPr><w:tcW w:w="${mmToTwips(LABEL_LAYOUT.labelWidth)}" w:type="dxa"/><w:tcMar><w:top w:w="283" w:type="dxa"/><w:start w:w="283" w:type="dxa"/><w:left w:w="283" w:type="dxa"/><w:bottom w:w="283" w:type="dxa"/><w:end w:w="283" w:type="dxa"/><w:right w:w="283" w:type="dxa"/></w:tcMar></w:tcPr>${paragraphXml('')}</w:tc>`;
 }
 
+function footerTextCellXml(text, widthMm) {
+  return `<w:tc><w:tcPr><w:tcW w:w="${mmToTwips(widthMm)}" w:type="dxa"/><w:vAlign w:val="center"/><w:tcMar><w:top w:w="0" w:type="dxa"/><w:start w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:end w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar></w:tcPr>${paragraphXml(text, { fontSize: 32, line: 320 })}</w:tc>`;
+}
+
+function footerBoxCellXml() {
+  const border = '<w:top w:val="single" w:sz="10" w:color="000000"/><w:start w:val="single" w:sz="10" w:color="000000"/><w:left w:val="single" w:sz="10" w:color="000000"/><w:bottom w:val="single" w:sz="10" w:color="000000"/><w:end w:val="single" w:sz="10" w:color="000000"/><w:right w:val="single" w:sz="10" w:color="000000"/>';
+  return `<w:tc><w:tcPr><w:tcW w:w="${mmToTwips(6)}" w:type="dxa"/><w:tcBorders>${border}</w:tcBorders><w:vAlign w:val="center"/><w:tcMar><w:top w:w="0" w:type="dxa"/><w:start w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:end w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar></w:tcPr>${paragraphXml('', { fontSize: 2, line: 20 })}</w:tc>`;
+}
+
+function footerSpacerCellXml(widthMm) {
+  return `<w:tc><w:tcPr><w:tcW w:w="${mmToTwips(widthMm)}" w:type="dxa"/><w:tcMar><w:top w:w="0" w:type="dxa"/><w:start w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:end w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar></w:tcPr>${paragraphXml('', { fontSize: 2, line: 20 })}</w:tc>`;
+}
+
+function footerTableXml() {
+  const widths = [14, 6, 15, 14, 6];
+  const borderNil = '<w:top w:val="nil"/><w:start w:val="nil"/><w:bottom w:val="nil"/><w:end w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/>';
+  const grid = widths.map((width) => `<w:gridCol w:w="${mmToTwips(width)}"/>`).join('');
+  const cells = [
+    footerTextCellXml('P.Ö', widths[0]),
+    footerBoxCellXml(),
+    footerSpacerCellXml(widths[2]),
+    footerTextCellXml('Ü.A', widths[3]),
+    footerBoxCellXml()
+  ].join('');
+  return `<w:tbl><w:tblPr><w:tblW w:w="${mmToTwips(widths.reduce((total, width) => total + width, 0))}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${borderNil}</w:tblBorders><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:start w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:end w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${grid}</w:tblGrid><w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="${mmToTwips(6)}" w:hRule="atLeast"/></w:trPr>${cells}</w:tr></w:tbl>`;
+}
+
 function labelCellXml(address, options = {}) {
   if (!address) return emptyCellXml();
 
-  const senderDetail = String(options.senderDetail || '').trim();
-  const shipmentLine = formatShipmentLine(options);
   const paragraphs = [
     paragraphXml(formatSenderLine(options.senderName)),
-    ...(senderDetail ? [paragraphXml(senderDetail, { fontSize: 20, line: 230 })] : []),
-    ...(address.lines || []).map((line) => paragraphXml(line)),
-    ...(shipmentLine ? [paragraphXml(shipmentLine, { fontSize: 20, line: 230, before: 90 })] : []),
-    paragraphXml('P.Ö ☐ / Ü.A ☐', { fontSize: 36, line: 360, before: 100 })
+    ...(address.lines || []).map((line) => paragraphXml(line))
   ];
-  return `<w:tc><w:tcPr><w:tcW w:w="${mmToTwips(LABEL_LAYOUT.labelWidth)}" w:type="dxa"/><w:vAlign w:val="top"/><w:tcMar><w:top w:w="283" w:type="dxa"/><w:start w:w="283" w:type="dxa"/><w:left w:w="283" w:type="dxa"/><w:bottom w:w="283" w:type="dxa"/><w:end w:w="283" w:type="dxa"/><w:right w:w="283" w:type="dxa"/></w:tcMar></w:tcPr>${paragraphs.join('')}</w:tc>`;
+  return `<w:tc><w:tcPr><w:tcW w:w="${mmToTwips(LABEL_LAYOUT.labelWidth)}" w:type="dxa"/><w:vAlign w:val="top"/><w:tcMar><w:top w:w="283" w:type="dxa"/><w:start w:w="283" w:type="dxa"/><w:left w:w="283" w:type="dxa"/><w:bottom w:w="283" w:type="dxa"/><w:end w:w="283" w:type="dxa"/><w:right w:w="283" w:type="dxa"/></w:tcMar></w:tcPr>${paragraphs.join('')}${footerTableXml()}${paragraphXml('', { fontSize: 2, line: 20 })}</w:tc>`;
 }
 
 function tableXml(addresses, options = {}) {
