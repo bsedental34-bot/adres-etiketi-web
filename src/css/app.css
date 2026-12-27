@@ -188,7 +188,7 @@ textarea:focus {
   background: white;
   color: black;
   box-shadow: 0 8px 30px rgba(15, 23, 42, 0.24);
-  padding: calc(5mm + var(--offset-y, 0mm)) calc(5mm - var(--offset-x, 0mm)) calc(5mm - var(--offset-y, 0mm)) calc(5mm + var(--offset-x, 0mm));
+  padding: 5mm;
   display: block;
   page-break-after: always;
 }
@@ -244,17 +244,24 @@ textarea:focus {
 .footer-line {
   display: flex;
   align-items: center;
-  gap: 1.3mm;
+  gap: 1.6mm;
   margin-top: 1.2mm;
+}
+.footer-gap {
+  display: inline-block;
+  flex: none;
+  width: 15mm;
+  height: 1mm;
 }
 .footer-checkbox {
   display: inline-block;
   flex: none;
-  width: 4.8mm;
-  height: 4.8mm;
+  width: 6mm;
+  height: 6mm;
   border: 0.45mm solid #000;
   border-radius: 0.35mm;
   box-sizing: border-box;
+  background: #fff;
 }
 .address-content {
   flex: 0 0 auto;
@@ -281,10 +288,17 @@ textarea:focus {
 }
 
 @media (max-width: 760px) {
-  .app-header { flex-direction: column; }
+  .app-header,
+  .app-footer { padding-top: 14px; padding-bottom: 14px; }
+  .app-header { flex-direction: column; gap: 10px; }
+  h1 { font-size: 1.8rem; }
+  .subtitle { font-size: 0.9rem; }
+  .panel { padding: 13px; border-radius: 16px; }
+  .layout { gap: 12px; padding-bottom: 18px; }
   .header-actions { justify-content: flex-start; }
   .actions { grid-template-columns: 1fr; }
-  .preview-area { padding: 8px; justify-items: start; }
+  .format-note { font-size: 0.84rem; padding: 10px; }
+  .preview-area { padding: 8px; justify-items: start; max-height: 620px; }
   .sheet { transform: scale(0.46); transform-origin: top left; margin-bottom: -160mm; }
 }
 
@@ -333,8 +347,7 @@ textarea:focus {
     outline: 0 !important;
     box-shadow: none !important;
   }
-  .sheet:not(.show-cut-lines) .label { border: 0 !important; }
-  .sheet.show-cut-lines .label { border: 0.2mm dashed #666 !important; }
+  .sheet .label { border: 0 !important; }
 }
 
 /* Gece sprinti: liste, CSV ve kalibrasyon arabirimi */
@@ -487,28 +500,9 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--primary)
 .list-empty-note { color: var(--muted); padding: 8px; font-size: 0.85rem; }
 .preview-note { margin-top: 4px; }
 
-.sheet.show-cut-lines .label { border: 0.2mm dashed #64748b; }
 .sender-block {
   flex: none;
   margin-bottom: 1mm;
-}
-.sender-detail {
-  font-family: "Arial Black", Arial, sans-serif;
-  font-size: 9pt;
-  line-height: 1.1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.shipment-line {
-  flex: none;
-  font-family: "Arial Black", Arial, sans-serif;
-  font-size: 9pt;
-  line-height: 1.1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-top: 1mm;
 }
 @media (max-width: 760px) {
   .two-col,
@@ -517,7 +511,3 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--primary)
   .selection-buttons { justify-content: flex-start; }
 }
 
-@media print {
-  .sender-detail,
-  .shipment-line { font-size: 9pt; }
-}
