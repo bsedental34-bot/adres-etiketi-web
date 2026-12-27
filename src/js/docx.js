@@ -1,7 +1,8 @@
 import {
   LABEL_LAYOUT,
   clampOffset,
-  formatSenderLine
+  formatSenderLine,
+  getOutputLines
 } from './labels.js';
 
 const encoder = new TextEncoder();
@@ -125,65 +126,22 @@ function paragraphXml(text, options = {}) {
   const line = options.line ?? 320;
   const fontSize = options.fontSize ?? 32;
   const escaped = xmlEscape(text);
-  return `<w:p><w:pPr><w:spacing w:before="${before}" w:after="0" w:line="${line}" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Black" w:hAnsi="Arial Black" w:eastAsia="Arial Black" w:cs="Arial Black"/><w:b/><w:sz w:val="${fontSize}"/><w:szCs w:val="${fontSize}"/></w:rPr><w:t xml:space="preserve">${escaped}</w:t></w:r></w:p>`;
+  const keepNext = options.keepNext ? '<w:keepNext/>' : '';
+  const keepLines = options.keepLines === false ? '' : '<w:keepLines/>';
+  return `<w:p><w:pPr>${keepNext}${keepLines}<w:spacing w:before="${before}" w:after="0" w:line="${line}" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Black" w:hAnsi="Arial Black" w:eastAsia="Arial Black" w:cs="Arial Black"/><w:b/><w:sz w:val="${fontSize}"/><w:szCs w:val="${fontSize}"/></w:rPr><w:t xml:space="preserve">${escaped}</w:t></w:r></w:p>`;
 }
 
-function emptyCellXml() {
-  return `<w:tc><w:tcPr><w:tcW w:w="${mmToTwips(LABEL_LAYOUT.labelWidth)}" w:type="dxa"/><w:tcMar><w:top w:w="283" w:type="dxa"/><w:start w:w="283" w:type="dxa"/><w:left w:w="283" w:type="dxa"/><w:bottom w:w="283" w:type="dxa"/><w:end w:w="283" w:type="dxa"/><w:right w:w="283" w:type="dxa"/></w:tcMar></w:tcPr>${paragraphXml('')}</w:tc>`;
+function labelXml(address, options = {}) {
+  const lines = [formatSenderLine(options.senderName), '', ...getOutputLines(address), ''];
+  return lines.map((line, index) => paragraphXml(line, { keepNext: index < lines.length - 1 })).join('');
 }
 
-function footerTextCellXml(text, widthMm) {
-  return `<w:tc><w:tcPr><w:tcW w:w="${mmToTwips(widthMm)}" w:type="dxa"/><w:vAlign w:val="center"/><w:tcMar><w:top w:w="0" w:type="dxa"/><w:start w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:end w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar></w:tcPr>${paragraphXml(text, { fontSize: 32, line: 320 })}</w:tc>`;
-}
-
-function footerBoxCellXml() {
-  const border = '<w:top w:val="single" w:sz="10" w:color="000000"/><w:start w:val="single" w:sz="10" w:color="000000"/><w:left w:val="single" w:sz="10" w:color="000000"/><w:bottom w:val="single" w:sz="10" w:color="000000"/><w:end w:val="single" w:sz="10" w:color="000000"/><w:right w:val="single" w:sz="10" w:color="000000"/>';
-  return `<w:tc><w:tcPr><w:tcW w:w="${mmToTwips(6)}" w:type="dxa"/><w:tcBorders>${border}</w:tcBorders><w:vAlign w:val="center"/><w:tcMar><w:top w:w="0" w:type="dxa"/><w:start w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:end w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar></w:tcPr>${paragraphXml('', { fontSize: 2, line: 20 })}</w:tc>`;
-}
-
-function footerSpacerCellXml(widthMm) {
-  return `<w:tc><w:tcPr><w:tcW w:w="${mmToTwips(widthMm)}" w:type="dxa"/><w:tcMar><w:top w:w="0" w:type="dxa"/><w:start w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:end w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar></w:tcPr>${paragraphXml('', { fontSize: 2, line: 20 })}</w:tc>`;
-}
-
-function footerTableXml() {
-  const widths = [14, 6, 15, 14, 6];
-  const borderNil = '<w:top w:val="nil"/><w:start w:val="nil"/><w:bottom w:val="nil"/><w:end w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/>';
-  const grid = widths.map((width) => `<w:gridCol w:w="${mmToTwips(width)}"/>`).join('');
-  const cells = [
-    footerTextCellXml('P.Ö', widths[0]),
-    footerBoxCellXml(),
-    footerSpacerCellXml(widths[2]),
-    footerTextCellXml('Ü.A', widths[3]),
-    footerBoxCellXml()
-  ].join('');
-  return `<w:tbl><w:tblPr><w:tblW w:w="${mmToTwips(widths.reduce((total, width) => total + width, 0))}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${borderNil}</w:tblBorders><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:start w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:end w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${grid}</w:tblGrid><w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="${mmToTwips(6)}" w:hRule="atLeast"/></w:trPr>${cells}</w:tr></w:tbl>`;
-}
-
-function labelCellXml(address, options = {}) {
-  if (!address) return emptyCellXml();
-
-  const paragraphs = [
-    paragraphXml(formatSenderLine(options.senderName)),
-    ...(address.lines || []).map((line) => paragraphXml(line))
-  ];
-  return `<w:tc><w:tcPr><w:tcW w:w="${mmToTwips(LABEL_LAYOUT.labelWidth)}" w:type="dxa"/><w:vAlign w:val="top"/><w:tcMar><w:top w:w="283" w:type="dxa"/><w:start w:w="283" w:type="dxa"/><w:left w:w="283" w:type="dxa"/><w:bottom w:w="283" w:type="dxa"/><w:end w:w="283" w:type="dxa"/><w:right w:w="283" w:type="dxa"/></w:tcMar></w:tcPr>${paragraphs.join('')}${footerTableXml()}${paragraphXml('', { fontSize: 2, line: 20 })}</w:tc>`;
-}
-
-function tableXml(addresses, options = {}) {
-  const rows = [];
-  for (let index = 0; index < addresses.length; index += LABEL_LAYOUT.columns) {
-    const cells = [];
-    for (let column = 0; column < LABEL_LAYOUT.columns; column += 1) {
-      cells.push(labelCellXml(addresses[index + column], options));
-    }
-    rows.push(`<w:tr><w:trPr><w:cantSplit/></w:trPr>${cells.join('')}</w:tr>`);
-  }
-  const borderNil = '<w:top w:val="nil"/><w:start w:val="nil"/><w:bottom w:val="nil"/><w:end w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/>';
-  return `<w:tbl><w:tblPr><w:tblW w:w="${mmToTwips(100) * 2}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${borderNil}</w:tblBorders><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:start w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:end w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="${mmToTwips(100)}"/><w:gridCol w:w="${mmToTwips(100)}"/></w:tblGrid>${rows.join('')}</w:tbl>`;
+function bodyXml(addresses, options = {}) {
+  return addresses.map((address) => labelXml(address, options)).join('');
 }
 
 export function createDocxFile(addresses, options = {}) {
-  const body = tableXml(addresses, options);
+  const body = bodyXml(addresses, options);
   const offsetX = clampOffset(options.offsetX);
   const offsetY = clampOffset(options.offsetY);
   const marginTop = mmToTwips(LABEL_LAYOUT.margin + offsetY);
@@ -191,7 +149,7 @@ export function createDocxFile(addresses, options = {}) {
   const marginBottom = mmToTwips(LABEL_LAYOUT.margin - offsetY);
   const marginLeft = mmToTwips(LABEL_LAYOUT.margin + offsetX);
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wpi="http://schemas.microsoft.com/office/word/2010/wordprocessingInk" xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" mc:Ignorable="w14 wp14"><w:body>${body}<w:sectPr><w:pgSz w:w="${mmToTwips(210)}" w:h="${mmToTwips(297)}"/><w:pgMar w:top="${marginTop}" w:right="${marginRight}" w:bottom="${marginBottom}" w:left="${marginLeft}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+<w:document xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wpi="http://schemas.microsoft.com/office/word/2010/wordprocessingInk" xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" mc:Ignorable="w14 wp14"><w:body>${body}<w:sectPr><w:pgSz w:w="${mmToTwips(210)}" w:h="${mmToTwips(297)}"/><w:cols w:num="2" w:equalWidth="1" w:space="0"/><w:pgMar w:top="${marginTop}" w:right="${marginRight}" w:bottom="${marginBottom}" w:left="${marginLeft}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`;
 
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;
