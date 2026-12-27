@@ -11,8 +11,9 @@ export const LABEL_LAYOUT = Object.freeze({
   lineHeightPt: 17.92
 });
 
-export const DEFAULT_SENDER_NAME = 'Güven Dental';
-export const SENDER_LINE = 'GÖN: Güven Dental';
+export const DEFAULT_SENDER_NAME = 'GÜVEN DENTAL';
+export const SENDER_LINE = 'GÖN: GÜVEN DENTAL';
+export const RECIPIENT_PREFIX = 'ALICI: ';
 
 export const TURKISH_PROVINCES = Object.freeze([
   'Adana','Adıyaman','Afyonkarahisar','Ağrı','Amasya','Ankara','Antalya','Artvin','Aydın','Balıkesir','Bilecik','Bingöl','Bitlis','Bolu','Burdur','Bursa','Çanakkale','Çankırı','Çorum','Denizli','Diyarbakır','Edirne','Elazığ','Erzincan','Erzurum','Eskişehir','Gaziantep','Giresun','Gümüşhane','Hakkari','Hatay','Isparta','Mersin','İstanbul','İzmir','Kars','Kastamonu','Kayseri','Kırklareli','Kırşehir','Kocaeli','Konya','Kütahya','Malatya','Manisa','Kahramanmaraş','Mardin','Muğla','Muş','Nevşehir','Niğde','Ordu','Rize','Sakarya','Samsun','Siirt','Sinop','Sivas','Tekirdağ','Tokat','Trabzon','Tunceli','Şanlıurfa','Uşak','Van','Yozgat','Zonguldak','Aksaray','Bayburt','Karaman','Kırıkkale','Batman','Şırnak','Bartın','Ardahan','Iğdır','Yalova','Karabük','Kilis','Osmaniye','Düzce'
@@ -45,13 +46,24 @@ function words(text) { return loose(text).split(' ').filter(Boolean); }
 function cleanLine(text) {
   return normalizeSpaces(text).replace(/^[\s,;|]+|[\s,;|]+$/g, '').trim();
 }
-function titleCaseFirst(text) {
-  const clean = cleanLine(text);
-  return clean ? clean.charAt(0).toLocaleUpperCase('tr-TR') + clean.slice(1) : '';
+
+export function uppercaseTr(text) {
+  return String(text ?? '').toLocaleUpperCase('tr-TR');
 }
 
 export function fixAddressAbbreviations(text) {
-  return String(text ?? '').replace(/\b(mah|sok|cad|apt)\.(?=\.?)/giu, (match) => match.replace(/\.$/, '')).replace(/\b(mah|sok|cad|apt)\b(?![.])(?=\s|$|,|;|:)/giu, (match) => `${match}.`).replace(/\.\.+/g, '.');
+  return String(text ?? '')
+    .replace(/\b(mah|sok|cad|apt)\.\.+(?=\s|$|,|;|:)/giu, '$1.')
+    .replace(/\b(mah|sok|cad|apt)\.?(?=\s|$|,|;|:)/giu, '$1.');
+}
+
+export function normalizeUppercaseText(text, options = {}) {
+  const lines = fixAddressAbbreviations(String(text ?? ''))
+    .split('\n')
+    .map(cleanLine)
+    .filter(Boolean);
+  const joined = options.singleLine ? lines.join(' ') : lines.join('\n');
+  return uppercaseTr(joined).trim();
 }
 
 function phoneDigits(value) {
@@ -227,9 +239,19 @@ function appendMultiline(target, value) {
   cleanLine(value).split('\n').map(cleanLine).filter(Boolean).forEach((line) => target.push(line));
 }
 
+function buildOutputLines(fields) {
+  return [
+    ...(fields.recipient ? [`${RECIPIENT_PREFIX}${normalizeUppercaseText(fields.recipient, { singleLine: true })}`] : []),
+    ...normalizeUppercaseText(fields.address).split('\n').filter(Boolean),
+    ...(fields.districtCity ? [normalizeUppercaseText(fields.districtCity, { singleLine: true })] : []),
+    ...(fields.phone ? [fields.phone] : []),
+    ...normalizeUppercaseText(fields.clinic).split('\n').filter(Boolean)
+  ];
+}
+
 export function parseAddressParts(block) {
   const normalized = normalizeSpaces(block);
-  const empty = { recipient:'', address:'', districtCity:'', phone:'', clinic:'', uncertain:false, lines:[] };
+  const empty = { recipient:'', address:'', district:'', city:'', districtCity:'', phone:'', clinic:'', uncertain:false, lines:[] };
   if (!normalized) return empty;
   const inputLines = normalized.split('\n').map((line) => line.trim()).filter(Boolean);
   const segments = inputLines.flatMap((line) => splitLineSegments(fixAddressAbbreviations(line), inputLines.length === 1));
@@ -270,22 +292,18 @@ export function parseAddressParts(block) {
   const districtCity = district && city ? `${district} / ${city}` : (city || district);
 
   const fields = {
-    recipient: orderedUnique(recipient).join('\n'),
-    address: orderedUnique(address).join('\n'),
-    districtCity: cleanLine(districtCity),
+    recipient: normalizeUppercaseText(orderedUnique(recipient).join(' '), { singleLine: true }),
+    address: normalizeUppercaseText(orderedUnique(address).join('\n')),
+    district: normalizeUppercaseText(district, { singleLine: true }),
+    city: normalizeUppercaseText(city, { singleLine: true }),
+    districtCity: normalizeUppercaseText(districtCity, { singleLine: true }),
     phone: orderedUnique(phones).join(' / '),
-    clinic: orderedUnique(clinic).join('\n'),
+    clinic: normalizeUppercaseText(orderedUnique(clinic).join('\n')),
     uncertain: false,
     lines: []
   };
   fields.uncertain = !fields.recipient || !fields.address;
-  fields.lines = [
-    ...fields.recipient.split('\n').filter(Boolean),
-    ...fields.address.split('\n').filter(Boolean),
-    ...(fields.districtCity ? [fields.districtCity] : []),
-    ...(fields.phone ? [fields.phone] : []),
-    ...fields.clinic.split('\n').filter(Boolean)
-  ];
+  fields.lines = buildOutputLines(fields);
   return fields;
 }
 
@@ -299,21 +317,34 @@ export function parseRawAddresses(text) {
   return splitInputBlocks(text).map((block, index) => autoFormatAddress(block, index)).filter((address) => address.lines.length > 0);
 }
 
+function splitDistrictCity(value) {
+  const pieces = cleanLine(value).split('/').map((piece) => cleanLine(piece)).filter(Boolean);
+  let city = '';
+  const districts = [];
+  pieces.forEach((piece) => {
+    const province = PROVINCE_BY_LOOSE.get(loose(piece));
+    if (province && !city) city = normalizeUppercaseText(province, { singleLine: true });
+    else districts.push(normalizeUppercaseText(piece, { singleLine: true }));
+  });
+  return { district: districts.join(' / '), city };
+}
+
 export function normalizeRecord(record, index = 0) {
+  const districtCityInput = normalizeUppercaseText(record.districtCity || '', { singleLine: true });
+  const split = splitDistrictCity(districtCityInput);
+  const district = normalizeUppercaseText(record.district || split.district || '', { singleLine: true });
+  const city = normalizeUppercaseText(record.city || split.city || '', { singleLine: true });
+  const districtCity = districtCityInput || (district && city ? `${district} / ${city}` : (city || district));
   const fields = {
-    recipient: cleanLine(record.recipient || ''),
-    address: cleanLine(record.address || ''),
-    districtCity: cleanLine(record.districtCity || ''),
+    recipient: normalizeUppercaseText(record.recipient || '', { singleLine: true }),
+    address: normalizeUppercaseText(record.address || ''),
+    district,
+    city,
+    districtCity,
     phone: cleanLine(record.phone || ''),
-    clinic: cleanLine(record.clinic || '')
+    clinic: normalizeUppercaseText(record.clinic || '')
   };
-  const lines = [
-    ...fields.recipient.split('\n').map(cleanLine).filter(Boolean),
-    ...fields.address.split('\n').map(cleanLine).filter(Boolean),
-    ...(fields.districtCity ? [fields.districtCity] : []),
-    ...(fields.phone ? [fields.phone] : []),
-    ...fields.clinic.split('\n').map(cleanLine).filter(Boolean)
-  ];
+  const lines = buildOutputLines(fields);
   return {
     ...record,
     ...fields,
