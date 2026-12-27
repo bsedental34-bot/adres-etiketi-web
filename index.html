@@ -16,7 +16,7 @@
     <div>
       <p class="eyebrow">Çevrimdışı PWA</p>
       <h1>Adres Etiket</h1>
-      <p class="subtitle">Adresleri yapıştırın veya CSV ile içe aktarın; A4 üzerinde içeriğe göre uzayan dinamik 2 sütun etiketler oluşturun.</p>
+      <p class="subtitle">Adresleri tek tek ekleyin veya CSV ile içe aktarın; A4 üzerinde önce sol sütunu dolduran dinamik 2 sütun etiketler oluşturun.</p>
     </div>
     <div class="header-actions">
       <span id="networkStatus" class="status-pill">Çevrimiçi</span>
@@ -36,8 +36,13 @@
 
       <label class="raw-label" for="rawAddressInput">
         Adresleri buraya yapıştırın
-        <textarea id="rawAddressInput" rows="8" spellcheck="false" placeholder="Çok satırlı adresleri boş satırla ayırın; boş satır yoksa telefon satırı kaydı kapatır.&#10;&#10;Örnek:&#10;Ahmet Yılmaz, Atatürk Mah. 12. Sok. No: 4 D: 7, Çankaya, Ankara&#10;Ayşe Demir, Cumhuriyet Cad. No: 18, Kadıköy, İstanbul"></textarea>
+        <textarea id="rawAddressInput" rows="7" spellcheck="false" placeholder="Çok satırlı adresleri boş satırla ayırın; boş satır yoksa telefon satırı kaydı kapatır.&#10;&#10;Örnek:&#10;Ahmet Yılmaz, Atatürk Mah. 12. Sok. No: 4 D: 7, Çankaya, Ankara&#10;Ayşe Demir, Cumhuriyet Cad. No: 18, Kadıköy, İstanbul"></textarea>
       </label>
+
+      <div class="mini-actions add-address-actions">
+        <button id="addAddressButton" class="primary" type="button">Adresi listeye ekle ve yeni adrese geç</button>
+      </div>
+      <p class="muted entry-help">Tek adres girdikten sonra bu düğmeyi veya Ctrl+Enter kısayolunu kullanın; kutu temizlenir ve sıradaki adres ayrı kayıt olarak alınır. Toplu yapıştırma yine desteklenir.</p>
 
       <div class="format-note">
         <strong>Otomatik düzenleme:</strong> numaralı liste, boş satırla ayrılmış blok, telefonla kapanan çok satırlı blok, noktalı virgül ve virgülle yazılmış adresler desteklenir. Liste anında güncellenir.
@@ -68,9 +73,9 @@
       <div class="section-heading">
         <div>
           <p class="eyebrow">Liste ve önizleme</p>
-          <h2 id="previewTitle">A4 · dinamik 2 sütun</h2>
+          <h2 id="previewTitle">A4 · sütun bazlı dinamik akış</h2>
         </div>
-        <span class="spec-badge">Arial Black · en az 16 pt · dinamik yükseklik</span>
+        <span class="spec-badge">Arial Black · en az 16 pt · büyük harf</span>
       </div>
 
       <div class="selection-tools">
@@ -90,7 +95,7 @@
       </div>
       <div id="addressList" class="address-list" aria-label="Adres listesi"></div>
 
-      <p class="muted preview-note">Yazdırma ve indirme işlemleri yalnızca seçili adresleri kullanır. Gönderici her etikette GÖN: Güven Dental olarak sabittir.</p>
+      <p class="muted preview-note">Yazdırma ve indirme işlemleri yalnızca seçili adresleri kullanır. Gönderici her etikette GÖN: GÜVEN DENTAL olarak sabittir.</p>
       <div id="previewArea" class="preview-area" aria-live="polite"></div>
     </section>
   </main>
