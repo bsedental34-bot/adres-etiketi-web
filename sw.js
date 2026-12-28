@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'public-2026-12-27-d98b609de6487905';
+const CACHE_VERSION = 'public-2026-12-28-5b6f64fbf23675da';
 const CACHE_NAME = `guven-dental-adres-${CACHE_VERSION}`;
 const CORE_ASSETS = [
   './',
@@ -7,6 +7,7 @@ const CORE_ASSETS = [
   './src/css/app.css',
   './src/js/app.js',
   './src/js/db.js',
+  './src/js/customer-store.js',
   './src/js/docx.js',
   './src/js/drive-sync.js',
   './src/js/exporters.js',
@@ -15,7 +16,12 @@ const CORE_ASSETS = [
   './src/js/labels.js',
   './src/js/pdf.js',
   './src/js/ttf.js',
-  './assets/fonts/arial-black.ttf',
+  './assets/fonts/archivo-black/ArchivoBlack-Regular.ttf',
+  './assets/fonts/archivo-black/LICENSE.md',
+  './assets/fonts/archivo-black/FONTLOG.txt',
+  './assets/fonts/archivo-black/AUTHORS.txt',
+  './assets/fonts/archivo-black/CONTRIBUTORS.txt',
+  './assets/fonts/archivo-black/SOURCE.json',
   './assets/icons/icon.svg',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png'

@@ -50,14 +50,14 @@ export function createVectorPdf(pages,fontBytes){
   const bbox=font.bbox.map((value)=>Math.round(value*scale));
   const ascent=Math.round(font.ascender*scale),descent=Math.round(font.descender*scale);
   const flags=4;
-  const descriptorId=add(ascii(`<< /Type /FontDescriptor /FontName /ArialBlack /Flags ${flags} /FontBBox [${bbox.join(' ')}] /ItalicAngle ${font.italicAngle} /Ascent ${ascent} /Descent ${descent} /CapHeight ${ascent} /StemV 120 /FontFile2 ${fontFileId} 0 R >>`));
+  const descriptorId=add(ascii(`<< /Type /FontDescriptor /FontName /ArchivoBlack /Flags ${flags} /FontBBox [${bbox.join(' ')}] /ItalicAngle ${font.italicAngle} /Ascent ${ascent} /Descent ${descent} /CapHeight ${ascent} /StemV 120 /FontFile2 ${fontFileId} 0 R >>`));
   const unicodeToGlyph=new Map();
   for(const char of collectText(pages)){
     const code=char.codePointAt(0);
     if(code<32) continue;
     if(code>65535) throw new Error('PDF fontu yalnızca temel Unicode karakterleri destekliyor; adresi kontrol edin.');
     const glyph=glyphFor(font,code);
-    if(!glyph) throw new Error(`Arial Black içinde bulunamayan karakter: ${char}`);
+    if(!glyph) throw new Error(`Archivo Black içinde bulunamayan karakter: ${char}`);
     unicodeToGlyph.set(code,glyph);
   }
   const pairs=[...unicodeToGlyph.entries()].map(([code,glyph])=>[glyph,code]);
@@ -65,10 +65,10 @@ export function createVectorPdf(pages,fontBytes){
     const width=Math.round((font.advances[glyph]||font.advances[0]||0)*scale);
     return `${glyph} [${width}]`;
   }).join(' ');
-  const cidFontId=add(ascii(`<< /Type /Font /Subtype /CIDFontType2 /BaseFont /ArialBlack /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${descriptorId} 0 R /CIDToGIDMap /Identity /DW 1000 /W [${widths}] >>`));
+  const cidFontId=add(ascii(`<< /Type /Font /Subtype /CIDFontType2 /BaseFont /ArchivoBlack /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${descriptorId} 0 R /CIDToGIDMap /Identity /DW 1000 /W [${widths}] >>`));
   const toUnicodeId=add(streamObject('<< /Length '+0+' >>\n',new Uint8Array()));
   objects[toUnicodeId-1]=streamObject(`<< /Length ${makeToUnicode(pairs).length} >>\n`,makeToUnicode(pairs));
-  const type0Id=add(ascii(`<< /Type /Font /Subtype /Type0 /BaseFont /ArialBlack /Encoding /Identity-H /DescendantFonts [${cidFontId} 0 R] /ToUnicode ${toUnicodeId} 0 R >>`));
+  const type0Id=add(ascii(`<< /Type /Font /Subtype /Type0 /BaseFont /ArchivoBlack /Encoding /Identity-H /DescendantFonts [${cidFontId} 0 R] /ToUnicode ${toUnicodeId} 0 R >>`));
   const fontSize=LABEL_LAYOUT.fontSizePt,lineHeight=LABEL_LAYOUT.lineHeightPt,maxWidth=mm(LABEL_LAYOUT.labelWidth);
   const pageIds=[];
   pages.forEach((page)=>{

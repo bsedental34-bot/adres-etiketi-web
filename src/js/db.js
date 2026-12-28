@@ -60,7 +60,7 @@ export function normalizeCustomer(input, now = new Date().toISOString()) {
 
 export function serializeDatabase(database) {
   const clean = normalizeDatabase(database);
-  return `${JSON.stringify(clean, null, 2)}\n`;
+  return `${JSON.stringify(clean)}\n`;
 }
 
 export function parseDatabase(text) {
@@ -252,21 +252,44 @@ function looseText(text) {
   return normalizeForMatch(text).replace(/[çğıöşüâîû]/g, (char) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' }[char]));
 }
 
-function scoreTextMatch(customer, query) {
-  const normalizedQuery = normalizeForMatch(query);
-  if (!normalizedQuery) return 0;
+const searchTextCache = new WeakMap();
+
+function searchFields(customer) {
+  const sourceKey = `${customer.recipient || ''} ${customer.clinic || ''}`;
+  const cached = searchTextCache.get(customer);
+  if (cached?.sourceKey === sourceKey) return cached;
   const recipient = normalizeForMatch(customer.recipient);
   const clinic = normalizeForMatch(customer.clinic);
+  const fields = {
+    sourceKey,
+    recipient,
+    clinic,
+    looseRecipient: looseText(customer.recipient),
+    looseClinic: looseText(customer.clinic)
+  };
+  searchTextCache.set(customer, fields);
+  return fields;
+}
+
+function prepareTextQuery(query) {
+  const normalizedQuery = normalizeForMatch(query);
   const looseQuery = looseText(query);
-  const looseRecipient = looseText(customer.recipient);
-  const looseClinic = looseText(customer.clinic);
-  const terms = normalizedQuery.split(/\s+/).filter(Boolean);
-  const looseTerms = looseQuery.split(/\s+/).filter(Boolean);
-  if (!terms.length) return 0;
-  if (recipient === normalizedQuery || looseRecipient === looseQuery) return 100;
-  if (recipient.includes(normalizedQuery) || looseRecipient.includes(looseQuery)) return 80;
-  if (terms.every((term) => recipient.includes(term)) || looseTerms.every((term) => looseRecipient.includes(term))) return 60;
-  if (clinic.includes(normalizedQuery) || looseClinic.includes(looseQuery)) return 20;
+  return {
+    normalizedQuery,
+    looseQuery,
+    terms: normalizedQuery.split(/\s+/).filter(Boolean),
+    looseTerms: looseQuery.split(/\s+/).filter(Boolean)
+  };
+}
+
+function scoreTextMatch(customer, preparedQuery) {
+  if (!preparedQuery.normalizedQuery) return 0;
+  const fields = searchFields(customer);
+  if (!preparedQuery.terms.length) return 0;
+  if (fields.recipient === preparedQuery.normalizedQuery || fields.looseRecipient === preparedQuery.looseQuery) return 100;
+  if (fields.recipient.includes(preparedQuery.normalizedQuery) || fields.looseRecipient.includes(preparedQuery.looseQuery)) return 80;
+  if (preparedQuery.terms.every((term) => fields.recipient.includes(term)) || preparedQuery.looseTerms.every((term) => fields.looseRecipient.includes(term))) return 60;
+  if (fields.clinic.includes(preparedQuery.normalizedQuery) || fields.looseClinic.includes(preparedQuery.looseQuery)) return 20;
   return 0;
 }
 
@@ -274,17 +297,18 @@ export function searchCustomers(database, query, limit = 8) {
   const customers = (database?.customers || []).filter((customer) => !customer.deleted);
   const text = String(query || '').trim();
   if (!text) return customers.slice(0, limit);
+  const preparedQuery = prepareTextQuery(text);
   let digits = normalizePhoneDigits(text) || text.replace(/\D/g, '');
   if (digits.startsWith('90') && digits.length > 10) digits = digits.slice(2);
   if (digits.startsWith('0')) digits = digits.slice(1);
   return customers.map((customer) => {
-    let score = scoreTextMatch(customer, text);
+    let score = scoreTextMatch(customer, preparedQuery);
     if (digits.length >= 3 && customer.phoneNormalized) {
       if (customer.phoneNormalized === digits) score = Math.max(score, 100);
       else if (customer.phoneNormalized.includes(digits)) score = Math.max(score, 85);
     }
     return { customer, score };
-  }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score || normalizeForMatch(a.customer.recipient).localeCompare(normalizeForMatch(b.customer.recipient), 'tr-TR')).slice(0, limit).map((item) => item.customer);
+  }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score || searchFields(a.customer).recipient.localeCompare(searchFields(b.customer).recipient, 'tr-TR')).slice(0, limit).map((item) => item.customer);
 }
 
 export function customerToInputBlock(customer) {

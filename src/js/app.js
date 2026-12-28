@@ -1,7 +1,8 @@
 import { LABEL_LAYOUT, autoFormatAddress, createPagedRows, formatSenderLine, getOutputLines, getPrintableHeight, normalizeForMatch, normalizeRecord, parseRawAddresses } from './labels.js';
 import { createPdfFile, createWordFile, downloadBlob } from './exporters.js';
-import { createEmptyDatabase, customerDedupeKey, customerToInputBlock, deleteCustomerById, normalizeCustomer, normalizeDatabase, normalizePhoneDigits, searchCustomers, updateCustomerById, upsertCustomer } from './db.js';
+import { createEmptyDatabase, customerDedupeKey, customerToInputBlock, deleteCustomerById, normalizeCustomer, normalizeDatabase, normalizePhoneDigits, searchCustomers, serializeDatabase, updateCustomerById, upsertCustomer } from './db.js';
 import { connectDriveCloud, driveAuthorizationState, isDriveCloudSyncSupported, synchronizeDatabase } from './drive-sync.js';
+import { readCustomerDatabaseText, writeCustomerDatabaseText } from './customer-store.js';
 
 const $=(id)=>document.getElementById(id);
 const elements={
@@ -10,7 +11,7 @@ const elements={
 const STORAGE_KEY='adresEtiket.records.v2';
 const LEGACY_KEY='adresEtiket.records.v1';
 const CUSTOMER_DB_KEY='adresEtiket.customerDb.v1';
-let records=[],entries=[],customerDb=createEmptyDatabase(),selectedIds=new Set(),editingId=null,editingCustomerId=null,statusTimer=null,deferredInstallPrompt=null,driveSyncTimer=null,driveSyncRunning=false,driveSyncRetryCount=0,nextEntryOrder=1;
+let records=[],entries=[],customerDb=createEmptyDatabase(),selectedIds=new Set(),editingId=null,editingCustomerId=null,statusTimer=null,deferredInstallPrompt=null,driveSyncTimer=null,driveSyncRunning=false,driveSyncRetryCount=0,nextEntryOrder=1,customerDbWriteChain=Promise.resolve();
 let lastPreviewPages=[];
 
 function cloneRecord(record){return JSON.parse(JSON.stringify(record))}
@@ -27,8 +28,18 @@ function saveRecords(){
 }
 function saveCustomerDatabase(){
   customerDb=normalizeDatabase(customerDb);
-  try{localStorage.setItem(CUSTOMER_DB_KEY,JSON.stringify(customerDb))}catch(error){console.warn('Müşteri veritabanı yerel depolamaya yazılamadı:',error)}
+  const serialized=serializeDatabase(customerDb);
+  try{
+    if(serialized.length<=3500000)localStorage.setItem(CUSTOMER_DB_KEY,serialized);
+    else localStorage.removeItem(CUSTOMER_DB_KEY);
+  }catch(error){console.warn('Müşteri veritabanı küçük yerel kopyaya yazılamadı:',error)}
+  customerDbWriteChain=customerDbWriteChain.catch(()=>{}).then(async()=>{
+    try{await writeCustomerDatabaseText(CUSTOMER_DB_KEY,serialized)}
+    catch(error){console.warn('Müşteri veritabanı kalıcı depolamaya yazılamadı:',error)}
+  });
 }
+async function flushCustomerDatabaseWrites(){await customerDbWriteChain}
+window.__adresFlushCustomerDatabaseWrites=flushCustomerDatabaseWrites;
 function persistCustomerDatabase(sync=true){
   saveCustomerDatabase();
   if(sync)queueDriveSync();
@@ -76,12 +87,18 @@ function restoreRecords(){
   ensureEntry();
   selectedIds=new Set(records.map((record)=>record.id));
 }
-function restoreCustomerDatabase(){
+async function restoreCustomerDatabase(){
   customerDb=createEmptyDatabase();
   try{
-    const stored=JSON.parse(localStorage.getItem(CUSTOMER_DB_KEY)||'null');
+    const storedResult=await readCustomerDatabaseText(CUSTOMER_DB_KEY);
+    const stored=JSON.parse(storedResult.text||'null');
     if(stored&&Array.isArray(stored.customers))customerDb=normalizeDatabase(stored);
-  }catch{}
+  }catch{
+    try{
+      const fallback=JSON.parse(localStorage.getItem(CUSTOMER_DB_KEY)||'null');
+      if(fallback&&Array.isArray(fallback.customers))customerDb=normalizeDatabase(fallback);
+    }catch{}
+  }
   const deletedIds=new Set((customerDb.customers||[]).filter((customer)=>customer.deleted).map((customer)=>customer.id));
   let changed=false;
   records.forEach((record)=>{
@@ -380,8 +397,12 @@ async function downloadWord(){
   if(blockIfDraft())return;
   const {printable,pages}=outputLayout();
   if(!printable.length)return;
-  const file=createWordFile(printable,{pages});
-  downloadBlob(`adres-etiketleri-${new Date().toISOString().slice(0,10)}.docx`,file.blob);
+  elements.wordButton.disabled=true;elements.wordButton.textContent='Word hazırlanıyor…';
+  try{
+    const file=await createWordFile(printable,{pages});
+    downloadBlob(`adres-etiketleri-${new Date().toISOString().slice(0,10)}.docx`,file.blob);
+  }catch(error){alert(`Word oluşturulamadı: ${error.message}`)}
+  finally{elements.wordButton.textContent='Word indir';elements.wordButton.disabled=selectedRecords().length===0}
 }
 async function downloadPdf(){
   if(blockIfDraft())return;
@@ -627,7 +648,15 @@ function bindEvents(){
   window.addEventListener('beforeinstallprompt',(event)=>{event.preventDefault();deferredInstallPrompt=event;elements.installButton.classList.remove('hidden')});
   elements.installButton.addEventListener('click',async()=>{if(!deferredInstallPrompt)return;deferredInstallPrompt.prompt();await deferredInstallPrompt.userChoice;deferredInstallPrompt=null;elements.installButton.classList.add('hidden')});
 }
-function init(){
-  restoreRecords();restoreCustomerDatabase();bindEvents();updateNetworkStatus();renderAll();registerServiceWorker();refreshDriveAuthorization();
+async function init(){
+  if(document.fonts?.load){
+    try{
+      await Promise.race([
+        document.fonts.load(`16pt "${LABEL_LAYOUT.fontFamily}"`),
+        new Promise((resolve)=>setTimeout(resolve,2500))
+      ]);
+    }catch(error){console.warn('Archivo Black ölçüm öncesi yüklenemedi:',error)}
+  }
+  restoreRecords();await restoreCustomerDatabase();bindEvents();updateNetworkStatus();renderAll();registerServiceWorker();refreshDriveAuthorization();
 }
 init();

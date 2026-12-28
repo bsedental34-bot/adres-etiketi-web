@@ -22,8 +22,42 @@ let pickerPromise = null;
 function testHooks() {
   return typeof window !== 'undefined' ? (window.__ADRES_DRIVE_TEST_HOOKS || null) : null;
 }
+function androidDriveAuthBridge() {
+  if (typeof window === 'undefined') return null;
+  const bridge = window.AndroidDriveAuthBridge;
+  try { return bridge?.isAvailable?.() ? bridge : null; } catch { return null; }
+}
+function requestAndroidAccessToken(interactive) {
+  const bridge = androidDriveAuthBridge();
+  if (!bridge) return Promise.reject(new Error('Android Drive kimlik köprüsü yok'));
+  return new Promise((resolve, reject) => {
+    const requestId = `drive-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    window.__adresAndroidDriveAuthCallbacks ||= {};
+    window.__adresAndroidDriveAuthCallbacks[requestId] = { resolve, reject };
+    window.__adresAndroidDriveAuthCallback = (payload) => {
+      const pending = window.__adresAndroidDriveAuthCallbacks?.[payload?.requestId];
+      if (!pending) return;
+      delete window.__adresAndroidDriveAuthCallbacks[payload.requestId];
+      if (payload.error) {
+        const error = new Error(payload.error);
+        if (!interactive && payload.error.includes('yetkisi gerekli')) error.code = 'permission-required';
+        pending.reject(error);
+      } else if (payload.accessToken) {
+        pending.resolve({ access_token: payload.accessToken, expires_in: payload.expiresIn || 3600 });
+      } else {
+        pending.reject(new Error('Android Google erişim belirteci alınamadı'));
+      }
+    };
+    try {
+      bridge.requestAccessToken(requestId, Boolean(interactive));
+    } catch (error) {
+      delete window.__adresAndroidDriveAuthCallbacks[requestId];
+      reject(error);
+    }
+  });
+}
 function hasClientConfiguration() {
-  return Boolean(GOOGLE_OAUTH_CLIENT_ID || testHooks()?.clientId);
+  return Boolean(GOOGLE_OAUTH_CLIENT_ID || testHooks()?.clientId || androidDriveAuthBridge());
 }
 function configuredClientId() {
   return testHooks()?.clientId || GOOGLE_OAUTH_CLIENT_ID;
@@ -145,6 +179,7 @@ function confirmDatabaseCreation() {
 async function requestToken(interactive = false) {
   const hooks = testHooks();
   if (hooks?.requestAccessToken) return rememberToken(await hooks.requestAccessToken({ interactive }));
+  if (androidDriveAuthBridge()) return rememberToken(await requestAndroidAccessToken(interactive));
   if (!hasClientConfiguration()) throw new Error('ADRES Google OAuth istemcisi henüz yapılandırılmadı');
   const oauth2 = await loadGis();
   if (!tokenClient) {
@@ -243,6 +278,11 @@ async function resolveDatabaseFile(token, initialText, interactive = false) {
   }
   let createConfirmed = false;
   if (interactive) {
+    if (androidDriveAuthBridge()) {
+      const error = new Error('Merkezi Drive veritabanı bu Google Cloud projesine henüz yetkilendirilmemiş. Yinelenen veritabanı oluşturulmadı; web uygulamasında bir kez Google Drive seçicisiyle mevcut dosyayı yetkilendirin.');
+      error.code = 'file-selection-required';
+      throw error;
+    }
     try {
       const picked = await requestPickerFile(token);
       if (picked?.id) return await databaseFileFromId(token, picked.id);

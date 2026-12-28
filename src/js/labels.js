@@ -8,9 +8,9 @@ export const LABEL_LAYOUT = Object.freeze({
   columnGap: 5,
   labelWidth: 97.5,
   printableBottomSafety: 1,
-  fontFamily: 'Arial Black',
+  fontFamily: 'Archivo Black',
   fontSizePt: 16,
-  lineHeightPt: 17.92
+  lineHeightPt: 22.5
 });
 
 export const DEFAULT_SENDER_NAME = 'GÜVEN DENTAL';
@@ -133,7 +133,7 @@ export function isOrganizationLine(text) {
 }
 function looksLikePerson(text) {
   const list = words(text).filter((word) => !NAME_STOP_WORDS.has(word));
-  if (list.length < 2 || list.length > 5) return false;
+  if (list.length < 2 || list.length > 6) return false;
   if (!list.every((word) => /^[a-z]+$/.test(word))) return false;
   const geo = analyzeGeography(text);
   return !hasAddressSignal(text) && !isOrganizationLine(text) && !geo.city && !geo.district;

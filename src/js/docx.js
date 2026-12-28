@@ -1,6 +1,7 @@
 import { LABEL_LAYOUT, formatSenderLine, getOutputLines } from './labels.js';
 
 const encoder = new TextEncoder();
+const FONT_KEY = '{7A2E5C91-4F7E-4A4D-9A38-5F0B8D31A2C6}';
 function xmlEscape(value) {
   return String(value).replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 }
@@ -57,13 +58,14 @@ function createZip(entries) {
   end.setUint32(12, centralSize, true); end.setUint32(16, centralOffset, true);
   return concatBytes([...localParts, ...centralParts, new Uint8Array(end.buffer)]);
 }
-const zipEntry = (name, text) => ({ name, data: encoder.encode(text) });
+const zipEntry = (name, data) => ({ name, data: typeof data === 'string' ? encoder.encode(data) : data });
 const mmToTwips = (mm) => Math.round((mm / 25.4) * 1440);
 const lineTwips = Math.round(LABEL_LAYOUT.lineHeightPt * 20);
 
 function paragraphXml(text, options = {}) {
   const keepNext = options.keepNext ? '<w:keepNext/>' : '';
-  return `<w:p><w:pPr>${keepNext}<w:keepLines/><w:spacing w:before="0" w:after="0" w:line="${lineTwips}" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial Black" w:hAnsi="Arial Black" w:eastAsia="Arial Black" w:cs="Arial Black"/><w:b/><w:kern w:val="0"/><w:sz w:val="${LABEL_LAYOUT.fontSizePt * 2}"/><w:szCs w:val="${LABEL_LAYOUT.fontSizePt * 2}"/></w:rPr><w:t xml:space="preserve">${xmlEscape(text)}</w:t></w:r></w:p>`;
+  const fontName = xmlEscape(LABEL_LAYOUT.fontFamily);
+  return `<w:p><w:pPr>${keepNext}<w:keepLines/><w:spacing w:before="0" w:after="0" w:line="${lineTwips}" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="${fontName}" w:hAnsi="${fontName}" w:eastAsia="${fontName}" w:cs="${fontName}"/><w:kern w:val="0"/><w:sz w:val="${LABEL_LAYOUT.fontSizePt * 2}"/><w:szCs w:val="${LABEL_LAYOUT.fontSizePt * 2}"/></w:rPr><w:t xml:space="preserve">${xmlEscape(text)}</w:t></w:r></w:p>`;
 }
 function emptyParagraphXml() {
   return `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${lineTwips}" w:lineRule="exact"/></w:pPr></w:p>`;
@@ -89,18 +91,44 @@ function pageTableXml(page, widths) {
 function pageBreakXml() {
   return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
 }
+function obfuscateFont(fontBytes, fontKey) {
+  const hex = String(fontKey).replace(/[{}-]/g, '');
+  if (!/^[0-9a-fA-F]{32}$/.test(hex)) throw new Error('DOCX yazı tipi obfuscation anahtarı geçersiz');
+  const key = new Uint8Array(16);
+  for (let index = 0; index < 16; index += 1) key[15 - index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
+  const output = new Uint8Array(fontBytes);
+  for (let index = 0; index < 32 && index < output.length; index += 1) output[index] ^= key[index % 16];
+  return output;
+}
 
 export function createDocxFile(addresses, options = {}) {
+  if (!(options.fontBytes instanceof Uint8Array) || options.fontBytes.length < 1024) throw new Error('DOCX için gömülecek Archivo Black yazı tipi yüklenemedi');
   const pages = options.pages || [];
   const widths = [mmToTwips(LABEL_LAYOUT.labelWidth), mmToTwips(LABEL_LAYOUT.columnGap), mmToTwips(LABEL_LAYOUT.labelWidth)];
   const body = pages.map((page, index) => pageTableXml(page, widths) + (index < pages.length - 1 ? pageBreakXml() : '')).join('');
   const margin = mmToTwips(LABEL_LAYOUT.margin);
+  const fontName = xmlEscape(LABEL_LAYOUT.fontFamily);
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wpi="http://schemas.microsoft.com/office/word/2010/wordprocessingInk" xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" mc:Ignorable="w14 wp14"><w:body>${body}<w:sectPr><w:pgSz w:w="${mmToTwips(210)}" w:h="${mmToTwips(297)}"/><w:pgMar w:top="${margin}" w:right="${margin}" w:bottom="${margin}" w:left="${margin}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/></Types>`;
   const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
-  const zipBytes = createZip([zipEntry('[Content_Types].xml', contentTypes), zipEntry('_rels/.rels', rels), zipEntry('word/document.xml', documentXml)]);
-  return { documentXml, blob: new Blob([zipBytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) };
+  const documentRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdFontTable" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable" Target="fontTable.xml"/></Relationships>`;
+  const fontTable = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:fonts xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:font w:name="${fontName}"><w:family w:val="swiss"/><w:pitch w:val="variable"/><w:charset w:val="00"/><w:embedRegular r:id="rIdArchivoBlackRegular" w:fontKey="${FONT_KEY}"/></w:font></w:fonts>`;
+  const fontTableRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdArchivoBlackRegular" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="fonts/ArchivoBlack-Regular.odttf"/></Relationships>`;
+  const embeddedFont = obfuscateFont(options.fontBytes, FONT_KEY);
+  const zipBytes = createZip([
+    zipEntry('[Content_Types].xml', contentTypes),
+    zipEntry('_rels/.rels', rels),
+    zipEntry('word/document.xml', documentXml),
+    zipEntry('word/_rels/document.xml.rels', documentRels),
+    zipEntry('word/fontTable.xml', fontTable),
+    zipEntry('word/_rels/fontTable.xml.rels', fontTableRels),
+    zipEntry('word/fonts/ArchivoBlack-Regular.odttf', embeddedFont)
+  ]);
+  return { documentXml, fontTable, fontKey: FONT_KEY, blob: new Blob([zipBytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) };
 }

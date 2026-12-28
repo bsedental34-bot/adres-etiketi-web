@@ -1,0 +1,32 @@
+{
+  "source": "https://github.com/Omnibus-Type/ArchivoBlack",
+  "commit": "30a0eb7112a7b84e45f922c70bf53644dbfb0c74",
+  "license": "SIL Open Font License 1.1",
+  "files": {
+    "ArchivoBlack-Regular.ttf": {
+      "sha256": "3cdaf0609a90ce679499407fc7761f3adb5ae8d3c3237249c2d11f5f095eda7d",
+      "size": 107140,
+      "upstreamPath": "fonts/ttf/ArchivoBlack-Regular.ttf"
+    },
+    "LICENSE.md": {
+      "sha256": "ef7269860e6475933949d738aec154245c3c1ec3ddb6a7637d9067e697c2ffbd",
+      "size": 4294,
+      "upstreamPath": "LICENSE.md"
+    },
+    "FONTLOG.txt": {
+      "sha256": "7061f7241323bbad35d73177cd35150a4c61f15f1df7559ff2a8826cbc38d822",
+      "size": 2922,
+      "upstreamPath": "FONTLOG.txt"
+    },
+    "AUTHORS.txt": {
+      "sha256": "c05b551f655af415eec9ba361f42302c9e7646925b2320a805c07a87a7eab7f8",
+      "size": 304,
+      "upstreamPath": "AUTHORS.txt"
+    },
+    "CONTRIBUTORS.txt": {
+      "sha256": "31e335d27c31b343ae97383b3606529a5bcc26608dc7f671db4f9ebdf3ec3bd0",
+      "size": 631,
+      "upstreamPath": "CONTRIBUTORS.txt"
+    }
+  }
+}

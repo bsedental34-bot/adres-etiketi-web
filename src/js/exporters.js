@@ -8,14 +8,14 @@ function base64ToBytes(base64){
   for(let index=0;index<binary.length;index+=1)bytes[index]=binary.charCodeAt(index);
   return bytes;
 }
-async function loadArialBlack(){
+async function loadLabelFont(){
   fontPromise ||= (async()=>{
     if(window.AndroidDownloadBridge?.readAssetBase64){
-      const base64=window.AndroidDownloadBridge.readAssetBase64('assets/fonts/arial-black.ttf');
+      const base64=window.AndroidDownloadBridge.readAssetBase64('assets/fonts/archivo-black/ArchivoBlack-Regular.ttf');
       if(base64)return base64ToBytes(base64);
     }
-    const response=await fetch('./assets/fonts/arial-black.ttf');
-    if(!response.ok) throw new Error('Arial Black yazı tipi dosyası yüklenemedi');
+    const response=await fetch('./assets/fonts/archivo-black/ArchivoBlack-Regular.ttf');
+    if(!response.ok) throw new Error('Archivo Black yazı tipi dosyası yüklenemedi');
     return new Uint8Array(await response.arrayBuffer());
   })();
   return fontPromise;
@@ -40,12 +40,14 @@ export function downloadBlob(filename,blob){
   link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-export function createWordFile(addresses,options={}){
-  return createDocxFile(addresses,options);
+export async function createWordFile(addresses,options={}){
+  if(!options.pages?.length) throw new Error('Word sayfa düzeni hazırlanamadı');
+  const font=await loadLabelFont();
+  return createDocxFile(addresses,{...options,fontBytes:font});
 }
 export async function createPdfFile(addresses,options={}){
   if(!options.pages?.length) throw new Error('PDF sayfa düzeni hazırlanamadı');
-  const font=await loadArialBlack();
+  const font=await loadLabelFont();
   const blob=createVectorPdf(options.pages,font);
   return { blob,pageCount:options.pages.length,truncatedCount:0 };
 }

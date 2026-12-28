@@ -12,7 +12,7 @@ export function parseTtf(bytes) {
     const tag=String.fromCharCode(data[o],data[o+1],data[o+2],data[o+3]);
     tables[tag]={offset:u32(view,o+8),length:u32(view,o+12)};
   }
-  for(const tag of ['head','hhea','maxp','hmtx','cmap','post','OS/2']) if(!tables[tag]) throw new Error(`Arial Black fontunda ${tag} tablosu eksik`);
+  for(const tag of ['head','hhea','maxp','hmtx','cmap','post','OS/2']) if(!tables[tag]) throw new Error(`Archivo Black fontunda ${tag} tablosu eksik`);
   const head=tables.head.offset,hhea=tables.hhea.offset,maxp=tables.maxp.offset,hmtx=tables.hmtx.offset,cmap=tables.cmap.offset,post=tables.post.offset;
   const unitsPerEm=u16(view,head+18);
   const bbox=[i16(view,head+36),i16(view,head+38),i16(view,head+40),i16(view,head+42)];
@@ -40,7 +40,7 @@ function parseCmap(view,data,base){
   }
   candidates.sort((a,b)=>a.rank-b.rank);
   const selected=candidates[0];
-  if(!selected) throw new Error('Arial Black Unicode karakter tablosu bulunamadı');
+  if(!selected) throw new Error('Archivo Black Unicode karakter tablosu bulunamadı');
   return selected.format===12?parseFormat12(view,selected.offset):parseFormat4(view,data,selected.offset);
 }
 function parseFormat12(view,o){
