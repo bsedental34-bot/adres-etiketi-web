@@ -3,7 +3,11 @@ import { LABEL_LAYOUT, formatSenderLine, getOutputLines } from './labels.js';
 const encoder = new TextEncoder();
 const FONT_KEY = '{7A2E5C91-4F7E-4A4D-9A38-5F0B8D31A2C6}';
 function xmlEscape(value) {
-  return String(value).replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
+  const xmlSafe = Array.from(String(value)).filter((char) => {
+    const code = char.charCodeAt(0);
+    return code >= 32 || code === 9 || code === 10 || code === 13;
+  }).join('');
+  return xmlSafe.replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 }
 function makeCrcTable() {
   const table = new Uint32Array(256);

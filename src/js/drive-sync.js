@@ -2,9 +2,9 @@ import { CUSTOMER_DB_FILE, mergeDatabases, parseDatabase, serializeDatabase } fr
 
 export const DRIVE_FOLDER_ID = '1ZL5N9bPrAFxpJ2Mq0V0ysVwsqMNu-I3G';
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-export const GOOGLE_OAUTH_CLIENT_ID = '';
-export const GOOGLE_PICKER_API_KEY = '';
-export const GOOGLE_CLOUD_PROJECT_NUMBER = '';
+export const GOOGLE_OAUTH_CLIENT_ID = '220139268842-uh225gaklumb188ep1310kqau81obn2v.apps.googleusercontent.com';
+export const GOOGLE_PICKER_API_KEY = 'AIzaSyCuJa4AN7I4-0xOAQhXO3RtbKcnDkXB7pM';
+export const GOOGLE_CLOUD_PROJECT_NUMBER = '220139268842';
 
 const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const GAPI_SCRIPT_URL = 'https://apis.google.com/js/api.js';
@@ -13,45 +13,81 @@ const DRIVE_UPLOAD_ROOT = 'https://www.googleapis.com/upload/drive/v3';
 const TOKEN_KEY = 'adresEtiket.driveAuthorized.v1';
 const FILE_ID_KEY = 'adresEtiket.driveFileId.v1';
 let syncChain = Promise.resolve();
-let tokenClient = null;
 let accessToken = '';
 let accessTokenExpiresAt = 0;
 let gisPromise = null;
 let pickerPromise = null;
+const androidAuthCallbacks = new Map();
+const ANDROID_AUTH_TIMEOUT_MS = 45000;
+const TOKEN_REQUEST_TIMEOUT_MS = 45000;
+const DRIVE_FETCH_TIMEOUT_MS = 20000;
 
 function testHooks() {
-  return typeof window !== 'undefined' ? (window.__ADRES_DRIVE_TEST_HOOKS || null) : null;
+  if (typeof window === 'undefined') return null;
+  const protocol = window.location?.protocol || '';
+  const hostname = window.location?.hostname || '';
+  const androidBridgePresent = Boolean(window.AndroidDriveAuthBridge);
+  const localTestEnvironment = !androidBridgePresent && (protocol === 'file:' || ['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(hostname));
+  return localTestEnvironment ? (window.__ADRES_DRIVE_TEST_HOOKS || null) : null;
 }
 function androidDriveAuthBridge() {
   if (typeof window === 'undefined') return null;
   const bridge = window.AndroidDriveAuthBridge;
   try { return bridge?.isAvailable?.() ? bridge : null; } catch { return null; }
 }
+function installAndroidAuthCallback() {
+  if (typeof window === 'undefined') return false;
+  const name = '__adresAndroidDriveAuthCallback';
+  const existing = Object.getOwnPropertyDescriptor(window, name);
+  if (existing?.value?.__adresSecureCallback) return true;
+  if (existing && !existing.configurable) return false;
+  const callback = (payload) => {
+    const requestId = typeof payload?.requestId === 'string' ? payload.requestId : '';
+    const pending = androidAuthCallbacks.get(requestId);
+    if (!pending) return;
+    androidAuthCallbacks.delete(requestId);
+    clearTimeout(pending.timer);
+    const errorText = typeof payload?.error === 'string' ? payload.error.slice(0, 500) : '';
+    if (errorText) {
+      const error = new Error(errorText);
+      if (!pending.interactive && errorText.includes('yetkisi gerekli')) error.code = 'permission-required';
+      pending.reject(error);
+      return;
+    }
+    const token = typeof payload?.accessToken === 'string' ? payload.accessToken : '';
+    const expiresIn = Number(payload?.expiresIn);
+    if (token.length >= 10 && token.length <= 4096 && !/\s/.test(token) && Number.isFinite(expiresIn) && expiresIn > 0 && expiresIn <= 86400) {
+      pending.resolve({ access_token: token, expires_in: expiresIn });
+    } else {
+      pending.reject(new Error('Android Google erişim belirteci alınamadı'));
+    }
+  };
+  Object.defineProperty(callback, '__adresSecureCallback', { value: true });
+  try {
+    Object.defineProperty(window, name, { configurable: false, writable: false, value: callback });
+    return true;
+  } catch {
+    return false;
+  }
+}
 function requestAndroidAccessToken(interactive) {
   const bridge = androidDriveAuthBridge();
   if (!bridge) return Promise.reject(new Error('Android Drive kimlik köprüsü yok'));
+  if (!installAndroidAuthCallback()) return Promise.reject(new Error('Android Drive kimlik geri çağrısı güvenli kurulamadı'));
   return new Promise((resolve, reject) => {
-    const requestId = `drive-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    window.__adresAndroidDriveAuthCallbacks ||= {};
-    window.__adresAndroidDriveAuthCallbacks[requestId] = { resolve, reject };
-    window.__adresAndroidDriveAuthCallback = (payload) => {
-      const pending = window.__adresAndroidDriveAuthCallbacks?.[payload?.requestId];
-      if (!pending) return;
-      delete window.__adresAndroidDriveAuthCallbacks[payload.requestId];
-      if (payload.error) {
-        const error = new Error(payload.error);
-        if (!interactive && payload.error.includes('yetkisi gerekli')) error.code = 'permission-required';
-        pending.reject(error);
-      } else if (payload.accessToken) {
-        pending.resolve({ access_token: payload.accessToken, expires_in: payload.expiresIn || 3600 });
-      } else {
-        pending.reject(new Error('Android Google erişim belirteci alınamadı'));
-      }
-    };
+    const randomPart = globalThis.crypto?.randomUUID?.().replace(/-/g, '').slice(0, 24)
+      || `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`.replace(/[^a-z0-9]/g, '').slice(0, 24).padEnd(16, '0');
+    const requestId = `drive-${Date.now()}-${randomPart}`;
+    const timer = setTimeout(() => {
+      androidAuthCallbacks.delete(requestId);
+      reject(new Error('Android Google kimlik yanıtı zaman aşımına uğradı'));
+    }, ANDROID_AUTH_TIMEOUT_MS);
+    androidAuthCallbacks.set(requestId, { resolve, reject, timer, interactive: Boolean(interactive) });
     try {
       bridge.requestAccessToken(requestId, Boolean(interactive));
     } catch (error) {
-      delete window.__adresAndroidDriveAuthCallbacks[requestId];
+      clearTimeout(timer);
+      androidAuthCallbacks.delete(requestId);
       reject(error);
     }
   });
@@ -85,12 +121,23 @@ function loadGis() {
   if (gisPromise) return gisPromise;
   gisPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
+    const timeout = setTimeout(() => {
+      script.remove();
+      reject(new Error('Google kimlik kitaplığı yükleme zaman aşımı'));
+    }, 15000);
+    const finish = (callback, value) => {
+      clearTimeout(timeout);
+      callback(value);
+    };
     script.src = GIS_SCRIPT_URL;
     script.async = true;
     script.defer = true;
-    script.onload = () => window.google?.accounts?.oauth2 ? resolve(window.google.accounts.oauth2) : reject(new Error('Google kimlik kitaplığı yüklenemedi'));
-    script.onerror = () => reject(new Error('Google kimlik kitaplığı yüklenemedi'));
+    script.onload = () => window.google?.accounts?.oauth2 ? finish(resolve, window.google.accounts.oauth2) : finish(reject, new Error('Google kimlik kitaplığı yüklenemedi'));
+    script.onerror = () => finish(reject, new Error('Google kimlik kitaplığı yüklenemedi'));
     document.head.appendChild(script);
+  });
+  gisPromise.catch(() => {
+    if (!window.google?.accounts?.oauth2) gisPromise = null;
   });
   return gisPromise;
 }
@@ -182,25 +229,34 @@ async function requestToken(interactive = false) {
   if (androidDriveAuthBridge()) return rememberToken(await requestAndroidAccessToken(interactive));
   if (!hasClientConfiguration()) throw new Error('ADRES Google OAuth istemcisi henüz yapılandırılmadı');
   const oauth2 = await loadGis();
-  if (!tokenClient) {
-    tokenClient = oauth2.initTokenClient({
-      client_id: configuredClientId(),
-      scope: DRIVE_SCOPE,
-      callback: () => {}
-    });
-  }
   return new Promise((resolve, reject) => {
-    tokenClient.callback = (response) => {
-      if (response?.error) reject(new Error(response.error_description || response.error));
-      else {
-        try { resolve(rememberToken(response)); }
-        catch (error) { reject(error); }
-      }
+    let settled = false;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      callback(value);
     };
+    const timer = setTimeout(() => finish(reject, new Error('Google kimlik yanıtı zaman aşımına uğradı')), TOKEN_REQUEST_TIMEOUT_MS);
     try {
-      tokenClient.requestAccessToken({ prompt: interactive ? 'consent' : '' });
+      const client = oauth2.initTokenClient({
+        client_id: configuredClientId(),
+        scope: DRIVE_SCOPE,
+        callback: (response) => {
+          if (response?.error) {
+            finish(reject, new Error(response.error_description || response.error));
+            return;
+          }
+          try { finish(resolve, rememberToken(response)); }
+          catch (error) { finish(reject, error); }
+        },
+        error_callback: (error) => {
+          finish(reject, new Error(error?.message || error?.type || 'Google kimlik penceresi tamamlanmadı'));
+        }
+      });
+      client.requestAccessToken({ prompt: interactive ? 'consent' : '' });
     } catch (error) {
-      reject(error);
+      finish(reject, error);
     }
   });
 }
@@ -214,7 +270,21 @@ async function driveFetch(url, options = {}, token = '') {
   if (!fetchImpl) throw new Error('Drive API için fetch desteklenmiyor');
   const headers = new Headers(options.headers || {});
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  const response = await fetchImpl(url, { ...options, headers });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error('Google Drive bağlantısı zaman aşımına uğradı')), DRIVE_FETCH_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetchImpl(url, { ...options, headers, signal: options.signal || controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted && !options.signal) {
+      const timeoutError = new Error('Google Drive bağlantısı zaman aşımına uğradı');
+      timeoutError.code = 'network-timeout';
+      throw timeoutError;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
   if (response.status === 401) {
     clearToken();
     const error = new Error('Google Drive yetkisi yenilenmeli');
@@ -405,12 +475,21 @@ async function synchronizeNow(localDatabase, options = {}) {
       tokenExpiresAt: new Date(accessTokenExpiresAt).toISOString()
     };
   } catch (error) {
+    if (error.code === 'token-expired' && !options.tokenRetried) {
+      clearToken();
+      try {
+        await getDriveAccessToken(Boolean(options.interactive));
+        return await synchronizeNow(localDatabase, { ...options, tokenRetried: true });
+      } catch (retryError) {
+        return { status: 'permission-required', database: localDatabase, message: retryError.message || 'Google Drive yetkisi yenilenemedi' };
+      }
+    }
     if (error.code === 'token-expired' || error.code === 'file-selection-required') return { status: 'permission-required', database: localDatabase, message: error.message };
     return { status: 'error', database: localDatabase, message: error.message || 'Drive senkronizasyonu başarısız' };
   }
 }
 export function synchronizeDatabase(localDatabase, options = {}) {
-  const run = syncChain.then(() => synchronizeNow(localDatabase, options));
+  const run = syncChain.then(() => synchronizeNow(typeof options.getLocalDatabase === 'function' ? options.getLocalDatabase() : localDatabase, options));
   syncChain = run.catch(() => {});
   return run;
 }

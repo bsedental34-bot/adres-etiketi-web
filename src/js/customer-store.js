@@ -60,13 +60,23 @@ function writeLocalStorage(key, value) {
     return false;
   }
 }
+function plausibleDatabaseText(text) {
+  if (!String(text || '').trim()) return false;
+  try {
+    const parsed = JSON.parse(text);
+    return Boolean(parsed && typeof parsed === 'object' && Array.isArray(parsed.customers));
+  } catch {
+    return false;
+  }
+}
+
 export async function readCustomerDatabaseText(legacyStorageKey) {
   try {
     const indexedValue = await readIndexedDb(CUSTOMER_DB_IDB_KEY);
-    if (typeof indexedValue === 'string' && indexedValue.trim()) return { text: indexedValue, source: 'indexeddb', migrated: false };
+    if (typeof indexedValue === 'string' && plausibleDatabaseText(indexedValue)) return { text: indexedValue, source: 'indexeddb', migrated: false };
   } catch {}
   const legacyText = readLocalStorage(legacyStorageKey);
-  if (legacyText.trim()) return { text: legacyText, source: 'localStorage', migrated: true };
+  if (plausibleDatabaseText(legacyText)) return { text: legacyText, source: 'localStorage', migrated: true };
   return { text: '', source: 'empty', migrated: false };
 }
 export async function writeCustomerDatabaseText(legacyStorageKey, text) {

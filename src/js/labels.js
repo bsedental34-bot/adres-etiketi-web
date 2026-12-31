@@ -20,6 +20,8 @@ export const TURKISH_PROVINCES = Object.freeze(allCities());
 
 const ADDRESS_WORDS = new Set('mah mah. mahalle mahallesi cad cad. cadde caddesi sok sok. sokak sokağı sk sk. no numara kat daire blok apt apt. apartman apartmanı sitesi site bulvar bulvarı bulv yol yolu mevki mevkii plaza bina kapı parsel küme işhanı han hanı'.split(' ').map((word) => loose(word)));
 const ORGANIZATION_WORDS = new Set('dental klinik kliniği clinic hastane hospital medikal medical ltd limited şti sti ticaret tic firma eczane muayenehane poliklinik ortodonti implant diş'.split(' ').map((word) => loose(word)));
+const CLINIC_MODIFIER_WORDS = new Set(['ozel','ornek','agiz','ve','dis','sagligi','saglik','merkezi','merkez']);
+const STRONG_CLINIC_WORDS = new Set(['dental','klinik','klinigi','clinic','poliklinik','hastane','hospital','medikal','medical','muayenehane','ortodonti']);
 const NAME_STOP_WORDS = new Set(['adres','telefon','telefonu','tel','gsm','cep','mobil','il','ilçe','ilcesi','şehir','sehir','posta','pk']);
 const TITLE_KEYS = new Set(['DR','DT','DTH','AV','PROF','DOC','UZM','HEKIM']);
 
@@ -54,7 +56,15 @@ export function uppercaseTr(text) {
 export function fixAddressAbbreviations(text) {
   return String(text ?? '')
     .replace(/\b(mah|sok|cad|apt)\.\.+(?=\s|$|,|;|:)/giu, '$1.')
-    .replace(/\b(mah|sok|cad|apt)\.?(?=\s|$|,|;|:)/giu, '$1.');
+    .replace(/(^|[^\p{L}\p{N}])(?:mahalles[iıİI]|mahalle|mah)\.?(?=\s|$|,|;|:)/giu, '$1MAH.')
+    .replace(/(^|[^\p{L}\p{N}])(?:soka[gğ][iıİI]|sokak|sok)\.?(?=\s|$|,|;|:)/giu, '$1SOK.')
+    .replace(/(^|[^\p{L}\p{N}])(?:caddes[iıİI]|cadde|cad)\.?(?=\s|$|,|;|:)/giu, '$1CAD.')
+    .replace(/(^|[^\p{L}\p{N}])(?:apartman[iıİI]|apartman|apt)\.?(?=\s|$|,|;|:)/giu, '$1APT.')
+    .replace(/\bno\s*:?\s*(\d+)\b/giu, 'NO:$1')
+    .replace(/\bkat\s*:?\s*(\d+)\b/giu, 'K:$1')
+    .replace(/\bk\s*:?\s*(\d+)\b/giu, 'K:$1')
+    .replace(/\bdaire\s*:?\s*(\d+)\b/giu, 'D:$1')
+    .replace(/\bd\s*:?\s*(\d+)\b/giu, 'D:$1');
 }
 
 export function normalizeUppercaseText(text, options = {}) {
@@ -63,24 +73,38 @@ export function normalizeUppercaseText(text, options = {}) {
     .map(cleanLine)
     .filter(Boolean);
   const joined = options.singleLine ? lines.join(' ') : lines.join('\n');
-  return uppercaseTr(joined).replace(/\s+/g, options.singleLine ? ' ' : ' ').trim();
+  const uppercased = uppercaseTr(joined);
+  return (options.singleLine ? uppercased.replace(/\s+/g, ' ') : uppercased.replace(/[ \t]+/g, ' ')).trim();
 }
 
 function phoneDigits(value) {
-  const digits = String(value ?? '').replace(/\D/g, '');
-  let national = digits;
-  if (national.startsWith('0090')) national = national.slice(4);
-  else if (national.startsWith('90') && national.length >= 12) national = national.slice(2);
-  else if (national.startsWith('0')) national = national.slice(1);
-  return /^[2345]\d{9}$/.test(national) ? national : '';
+  let national = String(value ?? '').replace(/\D/g, '');
+  let changed = true;
+  while (changed) {
+    changed = false;
+    if (national.startsWith('0090')) {
+      national = national.slice(4);
+      changed = true;
+    } else if (national.startsWith('90') && national.length > 10) {
+      national = national.slice(2);
+      changed = true;
+    }
+    if (national.startsWith('0') && national.length > 7) {
+      national = national.slice(1);
+      changed = true;
+    }
+  }
+  if (/^444\d{4}$/.test(national)) return national;
+  return /^[23458]\d{9}$/.test(national) ? national : '';
 }
 function formatPhone(national) {
+  if (national.length === 7) return `${national.slice(0,3)} ${national.slice(3,5)} ${national.slice(5)}`;
   return `0${national.slice(0,3)} ${national.slice(3,6)} ${national.slice(6,8)} ${national.slice(8)}`;
 }
 export function findPhones(text) {
   const source = String(text ?? '');
   const matches = [];
-  const re = /(^|[^\p{L}\p{N}:])((?:\+90|0090|90)?[\s().-]*0?[\s().-]*[2345]\d{2}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2})/gu;
+  const re = /(^|[^\p{L}\p{N}])((?:\+90|0090|90)?[\s().-]*0?[\s().-]*(?:[23458]\d{2}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}|444(?:[\s().-]*\d){4}))/gu;
   let match;
   while ((match = re.exec(source)) !== null) {
     const start = match.index + match[1].length;
@@ -103,7 +127,7 @@ function splitPhone(text) {
   });
   parts.push(text.slice(cursor));
   const rest = cleanLine(parts.join(' ')
-    .replace(/(^|[\s(),;/+.-])(?:cep\s*telefonu|telefon\s*numarası|telefon\s*numarasi|telefonu|telefon|tel|gsm|cep|mobil)\s*[:.\-]*/giu, '$1'));
+    .replace(/(^|[\s(),;/+.-])(?:cep\s*telefonu|telefon\s*numarası|telefon\s*numarasi|telefonu|telefon|tel|gsm|cep|mobil)\s*[:.-]*/giu, '$1'));
   return { rest, phones: [...new Set(matches.map((match) => formatPhone(match.national)))] };
 }
 function hasPhone(text) { return findPhones(text).length > 0; }
@@ -225,6 +249,29 @@ function orderedUnique(values) {
     return true;
   });
 }
+function moveTrailingLocalityForward(address) {
+  const tokens = whitespaceTokens(address);
+  if (tokens.length < 4) return address;
+  const localitySuffixes = new Set(['MAH','MAHALLE','MAHALLESI','KOY','KOYU']);
+  const streetSuffixes = new Set(['SOK','SOKAK','SK','CAD','CADDE','CADDESI','BULVAR','BULVARI','BLV','YOL','YOLU']);
+  const lastIndex = tokens.length - 1;
+  if (!localitySuffixes.has(tokens[lastIndex]?.key)) return address;
+  const firstStreetIndex = tokens.findIndex((token, index) => index < lastIndex && streetSuffixes.has(token.key));
+  if (firstStreetIndex < 0) return address;
+  const analysis = analyzeGeography(address);
+  const match = [...(analysis.allLocalityMatches || []), ...(analysis.localities || [])]
+    .filter((item) => item.end === lastIndex - 1)
+    .sort((a, b) => b.length - a.length)[0];
+  let start = match ? match.start : lastIndex - 1;
+  if (!match) {
+    while (start > firstStreetIndex + 1 && isPureAlphaToken(tokens[start - 1]) && !isHardRecipientBoundary(tokens[start - 1])) start -= 1;
+  }
+  if (start <= firstStreetIndex || start >= lastIndex) return address;
+  const locality = tokens.slice(start).map((token) => token.surface).join(' ');
+  const rest = tokens.slice(0, start).map((token) => token.surface).join(' ');
+  return `${locality} ${rest}`.trim();
+}
+
 function appendPart(target, value) {
   const clean = cleanLine(value);
   if (clean) target.push(clean);
@@ -238,6 +285,91 @@ function compatibleLocalityStart(tokens, firstSignal, geoAnalysis) {
     .filter((item) => item.end === firstSignal - 1)
     .sort((a, b) => b.length - a.length)[0];
   return match ? match.start : -1;
+}
+function isPureAlphaToken(token) {
+  return /^[A-Z]+$/.test(token?.key || '');
+}
+function isHardRecipientBoundary(token) {
+  if (!token) return false;
+  if (isNumericToken(token) || isAddressSignalToken(token) || isClinicWord(token) || isClinicModifier(token)) return true;
+  return ['NO','NUMARA','KAT','DAIRE','BLOK','APT','APARTMAN','D','K'].includes(token.key);
+}
+function localityProtectedIndexes(tokens, geoAnalysis) {
+  const protectedIndexes = new Set();
+  const localityMatches = [...(geoAnalysis?.localities || []), ...(geoAnalysis?.allLocalityMatches || [])];
+  localityMatches.forEach((match) => {
+    for (let index = match.start; index <= match.end; index += 1) protectedIndexes.add(index);
+  });
+  tokens.forEach((token, index) => {
+    if (!isStreetAnchorToken(token)) return;
+    const previous = index - 1;
+    if (previous >= 0 && isPureAlphaToken(tokens[previous])) protectedIndexes.add(previous);
+  });
+  return protectedIndexes;
+}
+function recipientTokenPartition(tokens, start, end) {
+  return {
+    recipient: tokens.slice(start, end + 1).map((token) => token.surface).join(' '),
+    address: [...tokens.slice(0, start), ...tokens.slice(end + 1)].map((token) => token.surface).join(' '),
+    clinic: '',
+    unknown: ''
+  };
+}
+function extractTitledRecipient(tokens) {
+  for (let index = 0; index < tokens.length; index += 1) {
+    if (!TITLE_KEYS.has(tokens[index].key)) continue;
+    let end = index;
+    while (
+      end + 1 < tokens.length
+      && end - index < 3
+      && isPureAlphaToken(tokens[end + 1])
+      && !isAddressSignalToken(tokens[end + 1])
+      && !isClinicWord(tokens[end + 1])
+      && !isClinicModifier(tokens[end + 1])
+    ) end += 1;
+    if (end > index) return { start: index, end };
+  }
+  return null;
+}
+function extractStronglyBoundedRecipient(tokens, protectedIndexes) {
+  let best = null;
+  let index = 0;
+  while (index < tokens.length) {
+    if (
+      !isPureAlphaToken(tokens[index])
+      || protectedIndexes.has(index)
+      || TITLE_KEYS.has(tokens[index].key)
+      || isClinicWord(tokens[index])
+      || isClinicModifier(tokens[index])
+    ) {
+      index += 1;
+      continue;
+    }
+    let end = index;
+    while (
+      end + 1 < tokens.length
+      && isPureAlphaToken(tokens[end + 1])
+      && !protectedIndexes.has(end + 1)
+      && !TITLE_KEYS.has(tokens[end + 1].key)
+      && !isClinicWord(tokens[end + 1])
+      && !isClinicModifier(tokens[end + 1])
+    ) end += 1;
+    const length = end - index + 1;
+    if (length >= 2 && length <= 3) {
+      const left = tokens[index - 1];
+      const right = tokens[end + 1];
+      const hardLeft = Boolean(left && isHardRecipientBoundary(left));
+      const hardRight = Boolean(right && isHardRecipientBoundary(right));
+      const numericLeft = Boolean(left && isNumericToken(left));
+      const numericRight = Boolean(right && isNumericToken(right));
+      if (hardLeft && hardRight && (numericLeft || numericRight)) {
+        const score = length * 10 + (numericLeft ? 2 : 0) + (numericRight ? 2 : 0);
+        if (!best || score > best.score) best = { start: index, end, score };
+      }
+    }
+    index = end + 1;
+  }
+  return best;
 }
 function splitRecipientAddress(text, geoAnalysis = null, options = {}) {
   const tokens = whitespaceTokens(text);
@@ -254,6 +386,12 @@ function splitRecipientAddress(text, geoAnalysis = null, options = {}) {
     result.address = text;
     return result;
   }
+
+  const protectedIndexes = localityProtectedIndexes(tokens, geoAnalysis);
+  const titledRecipient = extractTitledRecipient(tokens);
+  if (titledRecipient) return recipientTokenPartition(tokens, titledRecipient.start, titledRecipient.end);
+  const boundedRecipient = extractStronglyBoundedRecipient(tokens, protectedIndexes);
+  if (boundedRecipient) return recipientTokenPartition(tokens, boundedRecipient.start, boundedRecipient.end);
 
   const lastSignal = signalIndexes.at(-1);
   let trailingStart = tokens.length;
@@ -286,22 +424,55 @@ function splitRecipientAddress(text, geoAnalysis = null, options = {}) {
   return result;
 }
 
+function tokenLoose(token) {
+  return loose(typeof token === 'string' ? token : token.surface);
+}
+function isClinicWord(token) {
+  return ORGANIZATION_WORDS.has(tokenLoose(token));
+}
+function isStrongClinicWord(token) {
+  return STRONG_CLINIC_WORDS.has(tokenLoose(token));
+}
+function isClinicModifier(token) {
+  return CLINIC_MODIFIER_WORDS.has(tokenLoose(token));
+}
+function isNumericToken(token) {
+  return /\d/.test(token?.key || '');
+}
+function hasNearbyAddressSignal(tokens, start, end) {
+  if (start > end) return false;
+  return tokens.slice(start, end + 1).some((token) => isAddressSignalToken(token) || isNumericToken(token));
+}
 function extractClinicFromMixed(text) {
   const tokens = whitespaceTokens(text);
   if (!tokens.length) return { rest: text, clinic: '' };
-  const orgIndex = tokens.findIndex((token) => {
-    const key = token.key;
-    return ORGANIZATION_WORDS.has(key.toLocaleLowerCase('tr-TR')) || key === 'DENTAL' || key === 'KLINIK' || key === 'KLINIGI';
+  const orgIndexes = tokens
+    .map((token, index) => isClinicWord(token) ? index : -1)
+    .filter((index) => index >= 0);
+  if (!orgIndexes.length) return { rest: text, clinic: '' };
+
+  let best = null;
+  orgIndexes.forEach((orgIndex) => {
+    let start = orgIndex;
+    let end = orgIndex;
+    while (start > 0 && orgIndex - start < 6 && (isClinicWord(tokens[start - 1]) || isClinicModifier(tokens[start - 1]))) start -= 1;
+    while (end + 1 < tokens.length && end - orgIndex < 7 && (isClinicWord(tokens[end + 1]) || isClinicModifier(tokens[end + 1]))) end += 1;
+    const phraseTokens = tokens.slice(start, end + 1);
+    if (!phraseTokens.some(isStrongClinicWord)) return;
+    const atEnd = end === tokens.length - 1;
+    const atStart = start === 0;
+    const followedByAddress = hasNearbyAddressSignal(tokens, end + 1, Math.min(tokens.length - 1, end + 3));
+    const precededByAddress = hasNearbyAddressSignal(tokens, Math.max(0, start - 3), start - 1);
+    if (!(atEnd || (atStart && followedByAddress) || (precededByAddress && followedByAddress))) return;
+    const score = phraseTokens.length * 10 + (atEnd ? 4 : 0) + (atStart ? 3 : 0);
+    if (!best || score > best.score) best = { start, end, score };
   });
-  if (orgIndex < 0) return { rest: text, clinic: '' };
-  let start = orgIndex;
-  while (start > 0 && orgIndex - start < 3 && tokenIsAlpha(tokens[start - 1]) && !isAddressSignalToken(tokens[start - 1])) start -= 1;
-  const clinicTokens = tokens.slice(start);
-  if (!clinicTokens.length) return { rest: text, clinic: '' };
-  const restTokens = tokens.slice(0, start);
+
+  if (!best) return { rest: text, clinic: '' };
+  const restTokens = [...tokens.slice(0, best.start), ...tokens.slice(best.end + 1)];
   return {
     rest: restTokens.map((token) => token.surface).join(' '),
-    clinic: clinicTokens.map((token) => token.surface).join(' ')
+    clinic: tokens.slice(best.start, best.end + 1).map((token) => token.surface).join(' ')
   };
 }
 
@@ -391,7 +562,7 @@ export function parseAddressParts(block) {
     const target = cleanLine(clinicSplit.clinic && withoutClinic ? withoutClinic : remainder);
     const split = splitRecipientAddress(target, geo, { hasRecipient: recipient.length > 0 });
     appendPart(recipient, split.recipient);
-    appendPart(address, split.address);
+    appendPart(address, moveTrailingLocalityForward(split.address));
     appendPart(clinic, split.clinic);
     appendPart(unknown, split.unknown);
   });
@@ -461,7 +632,7 @@ export function normalizeRecord(record, index = 0) {
   const split = splitDistrictCity(districtCityInput);
   const district = normalizeUppercaseText(record.district || split.district || '', { singleLine: true });
   const city = normalizeUppercaseText(record.city || split.city || '', { singleLine: true });
-  const districtCity = districtCityInput || (district && city ? `${district} / ${city}` : (city || district));
+  const districtCity = district && city ? `${district} / ${city}` : (districtCityInput || city || district);
   const fields = {
     recipient: normalizeUppercaseText(record.recipient || '', { singleLine: true }),
     address: normalizeUppercaseText(record.address || '', { singleLine: true }),

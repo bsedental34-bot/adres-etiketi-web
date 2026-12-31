@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'public-2026-12-28-5b6f64fbf23675da';
+const CACHE_VERSION = 'public-2026-12-31-c7ea7ee4a25a635d';
 const CACHE_NAME = `guven-dental-adres-${CACHE_VERSION}`;
 const CORE_ASSETS = [
   './',
@@ -40,7 +40,8 @@ self.addEventListener('fetch',(event)=>{
   if(url.origin!==self.location.origin)return;
   if(request.mode==='navigate'){
     event.respondWith(fetch(request).then((response)=>{
-      const copy=response.clone();caches.open(CACHE_NAME).then((cache)=>cache.put('./index.html',copy));return response;
+      if(response.ok){const copy=response.clone();caches.open(CACHE_NAME).then((cache)=>cache.put('./index.html',copy))}
+      return response;
     }).catch(()=>caches.match('./index.html')));
     return;
   }

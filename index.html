@@ -3,42 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#155e75">
-  <meta name="description" content="Güven Dental çevrimdışı adres etiketi uygulaması">
+  <meta name="theme-color" content="#35605a">
+  <meta name="description" content="Çevrimdışı adres etiketi uygulaması">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
   <link rel="stylesheet" href="./src/css/app.css">
-  <title>Güven Dental Adres Etiketi</title>
+  <title>ADRES</title>
 </head>
 <body>
   <header class="app-header">
-    <div>
-      <h1>Güven Dental Adres Etiketi</h1>
-      <p class="subtitle">Adresi yapıştırın, biçimlendirilmiş hâlini kontrol edip onaylayın, yazdırın.</p>
-    </div>
+    <h1>ADRES</h1>
     <div class="header-actions">
       <span id="networkStatus" class="status-pill">Çevrimiçi</span>
-      <span id="driveSyncStatus" class="status-pill drive-status" data-state="off">Drive senkronizasyonu kapalı</span>
-      <button id="driveSyncButton" class="secondary" type="button">Drive senkronizasyonunu aç</button>
-      <button id="installButton" class="secondary hidden" type="button">Uygulamayı kur</button>
+      <span id="driveSyncStatus" class="status-pill drive-status" data-state="off">Drive kapalı</span>
+      <button id="driveSyncButton" class="secondary compact" type="button">Drive'a bağlan</button>
     </div>
   </header>
 
   <main class="layout">
     <section class="panel input-panel" aria-labelledby="inputTitle">
       <div class="section-heading">
-        <h2 id="inputTitle">Adres yapıştır</h2>
-        <span id="draftCount" class="count-badge">0 taslak</span>
+        <h2 id="inputTitle">Adresler</h2>
       </div>
       <div id="entryFields" class="entry-fields" aria-live="polite"></div>
-      <div id="draftNotice" class="draft-notice hidden">Taslak biçimlendirildi. Önizlemeyi kontrol edip onaylayın.</div>
       <div class="actions input-actions">
         <button id="addAddressButton" class="secondary" type="button">YENİ ADRES EKLE</button>
-        <button id="confirmButton" class="primary" type="button" disabled>Biçimlendirilmiş adresleri onayla</button>
       </div>
       <details class="db-panel">
-        <summary>Kayıtlı müşteri veritabanı</summary>
+        <summary>Kayıtlı müşteriler</summary>
         <label class="db-search-label" for="dbSearchInput">İsim, soyisim veya telefon ara
           <input id="dbSearchInput" type="search" autocomplete="off">
         </label>
@@ -46,34 +39,27 @@
         <div id="customerDbList" class="customer-db-list"></div>
       </details>
       <div id="overflowWarning" class="warning-box hidden" role="alert"></div>
-      <div class="actions output-actions" aria-label="Çıktı işlemleri">
-        <button id="wordButton" class="secondary" type="button" disabled>Word indir</button>
-        <button id="pdfButton" class="secondary" type="button" disabled>PDF indir</button>
-        <button id="printButton" class="primary" type="button" disabled>Yazdır</button>
-      </div>
     </section>
 
-    <section class="panel preview-panel" aria-labelledby="listTitle">
-      <div class="section-heading">
-        <h2 id="listTitle">Adres listesi</h2>
-        <span id="addressCount" class="count-badge">0 adres</span>
+    <section class="panel preview-panel" aria-labelledby="previewTitle">
+      <div class="section-heading preview-heading-row">
+        <div class="preview-title-group">
+          <h2 id="previewTitle">A4 önizleme</h2>
+          <span id="addressCount" class="count-badge">0 adres</span>
+        </div>
+        <div class="actions output-actions" aria-label="Çıktı işlemleri">
+          <button id="clearTemplateButton" class="secondary" type="button" disabled>Şablonu Temizle</button>
+          <button id="wordButton" class="secondary" type="button" disabled>Word</button>
+          <button id="pdfButton" class="secondary" type="button" disabled>PDF</button>
+          <button id="printButton" class="primary" type="button" disabled>Yazdır</button>
+        </div>
       </div>
-      <div class="selection-tools">
-        <button id="selectAllButton" class="secondary" type="button">Tümünü seç</button>
-        <button id="clearSelectionButton" class="secondary" type="button">Seçimi temizle</button>
-        <button id="deleteSelectedButton" class="danger" type="button">Seçilenleri sil</button>
-      </div>
-      <div class="selection-status">
-        <span id="selectionSummary">0 seçili</span>
-        <span id="statusMessage" class="muted" aria-live="polite"></span>
-      </div>
-      <div id="addressList" class="address-list" aria-label="Adres listesi"></div>
-      <h2 class="preview-heading">A4 önizleme</h2>
+      <div id="statusMessage" class="status-message" aria-live="polite"></div>
       <div id="previewArea" class="preview-area" aria-live="polite"></div>
     </section>
   </main>
 
-  <footer class="app-footer">Güven Dental Adres Etiketi v1.4.1 · Adresler cihazınızda işlenir; Drive senkronizasyonu yalnızca siz yetkilendirdiğinizde kullanılır.</footer>
+  <footer class="app-footer">ADRES v1.4.3</footer>
   <script type="module" src="./src/js/app.js"></script>
 </body>
 </html>

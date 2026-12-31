@@ -1,15 +1,38 @@
 import { normalizeForMatch, normalizeUppercaseText } from './labels.js';
+import { readCustomerDatabaseText, writeCustomerDatabaseText } from './customer-store.js';
 
 export const CUSTOMER_DB_FILE = 'guven-dental-adres-veritabani.json';
 export const CUSTOMER_DB_VERSION = 1;
 
 export function normalizePhoneDigits(value) {
-  const digits = String(value ?? '').replace(/\D/g, '');
-  let national = digits;
-  if (national.startsWith('0090')) national = national.slice(4);
-  else if (national.startsWith('90') && national.length >= 12) national = national.slice(2);
-  else if (national.startsWith('0')) national = national.slice(1);
-  return /^[2345]\d{9}$/.test(national) ? national : '';
+  let national = String(value ?? '').replace(/\D/g, '');
+  let changed = true;
+  while (changed) {
+    changed = false;
+    if (national.startsWith('0090')) {
+      national = national.slice(4);
+      changed = true;
+    } else if (national.startsWith('90') && national.length > 10) {
+      national = national.slice(2);
+      changed = true;
+    }
+    if (national.startsWith('0') && national.length > 7) {
+      national = national.slice(1);
+      changed = true;
+    }
+  }
+  if (/^444\d{4}$/.test(national)) return national;
+  return /^[23458]\d{9}$/.test(national) ? national : '';
+}
+
+function primaryPhoneDigits(value) {
+  const direct = normalizePhoneDigits(value);
+  if (direct) return direct;
+  for (const part of String(value ?? '').split(/[/,;]+/)) {
+    const normalized = normalizePhoneDigits(part);
+    if (normalized) return normalized;
+  }
+  return '';
 }
 
 export function createEmptyDatabase() {
@@ -47,7 +70,7 @@ export function normalizeCustomer(input, now = new Date().toISOString()) {
     city,
     districtCity: districtCityFromParts(district, city, districtCityInput),
     phone,
-    phoneNormalized: normalizePhoneDigits(phone),
+    phoneNormalized: primaryPhoneDigits(phone),
     clinic: cleanText(input.clinic || ''),
     createdAt: input.createdAt || now,
     updatedAt: input.updatedAt || now,
@@ -111,8 +134,8 @@ function mergeCustomerPair(first, second) {
 }
 
 export function customerDedupeKey(customer) {
-  if (customer.phoneNormalized) return `tel:${customer.phoneNormalized}`;
   const recipient = normalizeForMatch(customer.recipient || '');
+  if (customer.phoneNormalized) return recipient ? `tel-kisi:${customer.phoneNormalized}|${recipient}` : `tel:${customer.phoneNormalized}`;
   const address = normalizeForMatch(customer.address || '');
   return recipient && address ? `kisi-adres:${recipient}|${address}` : `id:${customer.id}`;
 }
@@ -319,4 +342,84 @@ export function customerToInputBlock(customer) {
     customer.phone,
     customer.clinic
   ].filter(Boolean).join('\n');
+}
+
+export function normalizePhoneForSearch(value) {
+  const direct = normalizePhoneDigits(value);
+  if (direct) return direct;
+  const digits = String(value ?? '').replace(/\D/g, '');
+  return digits ? normalizePhoneDigits(digits) : '';
+}
+
+export function customerInputFromRecord(record) {
+  return {
+    recipient: record.recipient || '',
+    address: record.address || '',
+    district: record.district || '',
+    city: record.city || '',
+    districtCity: record.districtCity || '',
+    phone: record.phone || '',
+    clinic: record.clinic || ''
+  };
+}
+
+export function mergeReconciledCustomers(localDatabase, remoteDatabase) {
+  return mergeDatabases(localDatabase, remoteDatabase);
+}
+
+let customerDbWriteChain = Promise.resolve();
+const SMALL_LOCAL_COPY_LIMIT = 3500000;
+
+function writeSmallLocalCopy(storageKey, serialized) {
+  try {
+    if (serialized.length <= SMALL_LOCAL_COPY_LIMIT) localStorage.setItem(storageKey, serialized);
+    else localStorage.removeItem(storageKey);
+  } catch {}
+}
+
+function queueCustomerDatabaseWrite(storageKey, serialized) {
+  customerDbWriteChain = customerDbWriteChain.catch(() => {}).then(async () => {
+    try {
+      await writeCustomerDatabaseText(storageKey, serialized);
+    } catch (error) {
+      console.warn('Müşteri veritabanı kalıcı depolamaya yazılamadı:', error);
+    }
+  });
+  return customerDbWriteChain;
+}
+
+export function saveLocalDatabase(storageKey, database) {
+  const clean = normalizeDatabase(database);
+  const serialized = serializeDatabase(clean);
+  writeSmallLocalCopy(storageKey, serialized);
+  queueCustomerDatabaseWrite(storageKey, serialized);
+  return customerDbWriteChain;
+}
+
+export function saveLocalDatabaseImmediate(storageKey, database) {
+  const clean = normalizeDatabase(database);
+  const serialized = serializeDatabase(clean);
+  writeSmallLocalCopy(storageKey, serialized);
+  queueCustomerDatabaseWrite(storageKey, serialized);
+  return clean;
+}
+
+export async function flushLocalDatabaseWrites() {
+  await customerDbWriteChain;
+}
+
+if (typeof window !== 'undefined') {
+  window.__adresFlushCustomerDatabaseWrites = flushLocalDatabaseWrites;
+}
+
+export async function loadLocalDatabase(storageKey) {
+  try {
+    const stored = await readCustomerDatabaseText(storageKey);
+    if (stored.text?.trim()) return parseDatabase(stored.text);
+  } catch {}
+  try {
+    const fallback = localStorage.getItem(storageKey) || '';
+    if (fallback.trim()) return parseDatabase(fallback);
+  } catch {}
+  return createEmptyDatabase();
 }

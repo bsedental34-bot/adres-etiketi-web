@@ -2,6 +2,7 @@ import { GEO_DATA } from './geo-data.js';
 
 const FOLD_MAP = Object.freeze({Ç:'C',Ğ:'G',İ:'I',I:'I',Ö:'O',Ş:'S',Ü:'U',Â:'A',Î:'I',Û:'U'});
 const LOCALITY_SUFFIXES = new Set(['MAH','MAHALLE','MAHALLESI','KOY','KOYU']);
+const STREET_SUFFIXES = new Set(['SOK','SOKAK','SK','CAD','CADDE','CADDESI','BULVAR','BULVARI','BLV','YOL','YOLU']);
 const GENERIC_LOCALITY_NAMES = new Set(['YENI','MERKEZ','CAMI','CUMHURIYET','HURRIYET','ISTIKLAL','ZAFER','ESENTEPE','YENIMAHALLE']);
 const COMMON_PERSON_GEO_KEYS = new Set(['FATIH','AYDIN','NILUFER','KORKUT','SERIK']);
 
@@ -85,15 +86,13 @@ function unique(values){return [...new Set(values)]}
 function explicitLocality(match,tokens) {
   const next=tokens[match.end+1]?.key||'';
   if(!LOCALITY_SUFFIXES.has(next))return false;
-  if(match.start>0&&!tokens[match.start]?.lineStart) {
-    const previous=tokens[match.start-1];
-    if(previous?.key&&/[A-Z]$/.test(previous.key)&&!/^[0-9]+$/.test(previous.key)) {
-      const surface=previous.surface||'';
-      if(!/[,;|/()]$/.test(surface))return false;
-    }
-  }
   const folded=foldGeoText(match.name);
   if(match.keys.length===1&&GENERIC_LOCALITY_NAMES.has(folded)&&match.length<2)return false;
+  const previous=tokens[match.start-1];
+  if(previous?.key&&/^[A-Z0-9]+$/.test(previous.key)) {
+    const recipientAllowance=['DR','DT','DTH','AV','PROF','DOC','UZM'].includes(tokens[0]?.key)?3:2;
+    if(match.start===1||match.start>recipientAllowance)return false;
+  }
   return true;
 }
 function chooseCompatible(matches,selector) {
@@ -106,13 +105,17 @@ function chooseCompatible(matches,selector) {
   return groups;
 }
 function tokenRange(match){return {start:match.start,end:match.end}}
+function isStreetProperName(match,tokens) {
+  const next = tokens[match.end+1]?.key || '';
+  return STREET_SUFFIXES.has(next) || LOCALITY_SUFFIXES.has(next);
+}
 
 export function analyzeGeography(text) {
   const tokens=whitespaceTokens(text);
   if(!tokens.length)return {tokens,city:'',district:'',cityIndex:-1,districtIndex:-1,ambiguous:false,mismatch:false,removeRanges:[],localities:[],warnings:[]};
   const {cityLookup,districtLookup,localityLookup}=buildIndexes();
-  let cityMatches=scan(tokens,cityLookup);
-  let districtMatches=scan(tokens,districtLookup);
+  let cityMatches=scan(tokens,cityLookup).filter((match)=>!isStreetProperName(match,tokens));
+  let districtMatches=scan(tokens,districtLookup).filter((match)=>!isStreetProperName(match,tokens));
   const localityMatches=scan(tokens,localityLookup).filter((match)=>explicitLocality(match,tokens));
   districtMatches=districtMatches.filter((match)=>{
     if(!(match.keys.length===1&&COMMON_PERSON_GEO_KEYS.has(match.keys[0])))return true;
