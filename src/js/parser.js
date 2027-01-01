@@ -56,10 +56,21 @@ const COMMON_SURNAMES = set('YILMAZ KAYA DEMIR SAHIN CELIK YILDIZ YILDIRIM AYDIN
 // Mahalle adının başında gelen, soyad sayılmayacak sözcükler.
 const NAME_PREFIXES = set('HOCA HACI GAZI SEHIT');
 
+// Telefon klavyesinde sık karışan ı/i harfleri: yalnızca mesleki sözcüklerde düzeltilir.
+const DENTAL_TYPOS = [
+  [/(?<![\p{L}])d[ıiİ]ş(?=\s+hek)/giu, 'diş'],
+  [/(?<![\p{L}])hek[ıiİ]m[ıiİ](?![\p{L}])/giu, 'hekimi'],
+  [/(?<![\p{L}])hek[ıiİ]m(?![\p{L}])/giu, 'hekim'],
+  [/(?<![\p{L}])kl[ıiİ]n[ıiİ]ğ[ıiİ](?![\p{L}])/giu, 'kliniği'],
+  [/(?<![\p{L}])kl[ıiİ]n[ıiİ]k(?![\p{L}])/giu, 'klinik']
+];
+
+const undotted = (word) => word.toLocaleUpperCase('tr-TR').replace(/İ/g, 'I');
+
 const PHONE_LABEL = /(^|[\s(),;/+.:-])(?:cep\s*telefonu|telefon\s*numaras[ıi]|cep\s*tel|irtibat|iletişim|telefonu|telefon|tel|gsm|cep|mobil)\s*(?:no(?![\p{L}])\.?)?\s*[:.-]*/giu;
 
 function preprocess(line) {
-  return line
+  return DENTAL_TYPOS.reduce((text, [pattern, word]) => text.replace(pattern, word), line)
     .replace(/^\s*(?:\d{1,2}[)]|[-•*])\s+/u, '')
     .replace(/([\p{L}]{2,})\.(?=[\p{L}\d]{2,})/gu, '$1. ')
     .replace(/(\d)\s*(mahallesi|mahalle|mah|mh|sokağı|sokak|sok|sk|caddesi|cadde|cad|cd|bulvarı|bulvar|blv)(?![\p{L}])/giu, '$1 $2')
@@ -138,7 +149,12 @@ function findLocalities(tokens, geo, components) {
     while (start < i && NAME_PREFIXES.has(prevFree(tokens, start - 1, anchor.segment)?.key)) start -= 1;
     if (!prevFree(tokens, start, anchor.segment) || isAnchorKey(tokens[start].key)) start = i;
     claim(tokens, start, i, 'address');
-    const name = tokens.slice(start, i);
+    // Listedeki mahalle adı resmi yazımıyla basılır (ör. "Cumhurıyet" → "Cumhuriyet").
+    const official = known && known.start === start ? known.name.split(' ') : [];
+    const name = official.length === i - start
+      // Yalnızca noktasız ı yüzünden farklıysa; veri dosyasındaki başka yazım farkları alınmaz.
+      ? tokens.slice(start, i).map((t, n) => (t.surface.includes('ı') && undotted(t.surface) === undotted(official[n]) ? { ...t, surface: official[n] } : t))
+      : tokens.slice(start, i);
     components.push({ rank: 0, start, end: i, suffix: kind === 'mah' ? 'MAH.' : anchor.surface, name });
   });
 }
@@ -249,7 +265,9 @@ function personAt(tokens, start, geo) {
     return t && !t.owner && t.segment === first.segment && isWord(t) && !isAnchorKey(t.key) && !CLINIC_CORE.has(t.key) && !CLINIC_EXTRA.has(t.key) && !t.key.startsWith('DENT');
   };
   let i = start;
-  while (TITLES.has(tokens[i]?.key) && free(i)) i += 1;
+  // "Diş Hekimi Ad Soyad": iki sözcüklü unvan.
+  if (first.key === 'DIS' && /^(HEKIM|HEKIMI|TABIBI)$/.test(tokens[i + 1]?.key || '') && !tokens[i + 1].owner) i += 2;
+  else while (TITLES.has(tokens[i]?.key) && free(i)) i += 1;
   const titled = i > start;
   if (!free(i) || (!titled && !FIRST_NAMES.has(tokens[i].key))) return null;
   if (!titled && (geo.isCity(i) || geo.isDistrict(i)) && !free(i + 1)) return null;
@@ -292,7 +310,7 @@ function findClinics(tokens, geo) {
       while (ok(start - 1) && (CLINIC_CORE.has(tokens[start - 1].key) || CLINIC_EXTRA.has(tokens[start - 1].key))) start -= 1;
       // Marka/kişi kelimeleri: numara, adres eki, il veya ilçeye kadar.
       let head = start;
-      while (ok(head - 1) && start - head < 5) {
+      while (ok(head - 1) && start - head < 7) {
         const x = tokens[head - 1];
         const personal = FIRST_NAMES.has(x.key) || COMMON_SURNAMES.has(x.key);
         if (!isWord(x) || isAnchorKey(x.key) || (!personal && (geo.isCity(head - 1) || geo.isDistrict(head - 1)))) break;
@@ -321,6 +339,8 @@ function resolveClinicPrefixes(tokens, geo, pending, people) {
       claim(tokens, person.start, person.end, 'recipient');
       people.found = person;
       from = person.end + 1;
+      // Unvanlı addan sonra yalnızca "Kliniği" kalıyorsa klinik adı kişinin adını da taşır.
+      if (person.titled && from >= span.start && tokens.slice(span.start, span.end + 1).every((t) => /^(KLINIK|KLINIGI|MUAYENEHANE|MUAYENEHANESI)$/.test(t.key))) span.start = person.start;
       if (from >= span.start) return;
     }
     claim(tokens, from, span.start - 1, 'clinic');

@@ -348,12 +348,9 @@ async function resolveDatabaseFile(token, initialText, interactive = false) {
   }
   let createConfirmed = false;
   if (interactive) {
-    if (androidDriveAuthBridge()) {
-      const error = new Error('Merkezi Drive veritabanı bu Google Cloud projesine henüz yetkilendirilmemiş. Yinelenen veritabanı oluşturulmadı; web uygulamasında bir kez Google Drive seçicisiyle mevcut dosyayı yetkilendirin.');
-      error.code = 'file-selection-required';
-      throw error;
-    }
-    try {
+    // Android'de dosya seçici yok: sorgu başarılı olup dosya bulunmadıysa kullanıcı onayıyla oluşturulur.
+    if (androidDriveAuthBridge()) createConfirmed = querySucceeded && confirmDatabaseCreation();
+    else try {
       const picked = await requestPickerFile(token);
       if (picked?.id) return await databaseFileFromId(token, picked.id);
       createConfirmed = confirmDatabaseCreation();
