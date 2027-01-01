@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'public-2027-01-01-50fa773dde223037';
+const CACHE_VERSION = 'public-2027-01-01-390f1e354440cb57';
 const CACHE_NAME = `guven-dental-adres-${CACHE_VERSION}`;
 const CORE_ASSETS = [
   './',

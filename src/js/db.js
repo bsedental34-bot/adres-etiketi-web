@@ -152,7 +152,8 @@ export function normalizeDatabase(database) {
     const customer = normalizeCustomer(raw, raw.updatedAt || '');
     if (!customer.id) return;
     if (customer.deleted) {
-      byId.set(customer.id, mergeCustomerPair(byId.get(customer.id), {
+      // Tek kopya da birleştirilmiş kopya da aynı alan sırasını üretmeli.
+      byId.set(customer.id, mergeCustomerPair(byId.get(customer.id), normalizeCustomer({
         id: customer.id,
         recipient: '',
         address: '',
@@ -167,7 +168,7 @@ export function normalizeDatabase(database) {
         revision: customer.revision,
         deleted: true,
         deletedAt: customer.deletedAt || customer.updatedAt
-      }));
+      }, customer.updatedAt || '')));
     } else if (visibleCustomer(customer)) {
       byId.set(customer.id, mergeCustomerPair(byId.get(customer.id), customer));
     }
@@ -178,7 +179,7 @@ export function normalizeDatabase(database) {
     const key = customer.deleted ? `deleted:${customer.id}` : customerDedupeKey(customer);
     byKey.set(key, mergeCustomerPair(byKey.get(key), customer));
   });
-  const customers = [...byKey.values()].sort((a, b) => normalizeForMatch(a.recipient).localeCompare(normalizeForMatch(b.recipient), 'tr-TR'));
+  const customers = [...byKey.values()].sort((a, b) => normalizeForMatch(a.recipient).localeCompare(normalizeForMatch(b.recipient), 'tr-TR') || String(a.id).localeCompare(String(b.id)));
   return {
     version: CUSTOMER_DB_VERSION,
     updatedAt: source.updatedAt || '',

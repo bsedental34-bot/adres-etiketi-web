@@ -44,6 +44,7 @@ const customerDbCount = document.getElementById('customerDbCount');
 const customerDbList = document.getElementById('customerDbList');
 const dbSearchInput = document.getElementById('dbSearchInput');
 
+let driveFollowupCount = 0;
 let entries = [];
 let nextEntryOrder = 1;
 let openEntryId = '';
@@ -710,7 +711,8 @@ async function runDriveSync() {
       activateContinuousDriveSync();
       setDriveButtonVisible(false);
       setDriveStatus(result.wrote ? 'Drive eşitlendi' : 'Drive hazır', 'synced');
-      followupNeeded = result.concurrentWriteStable === false;
+      followupNeeded = result.concurrentWriteStable === false && driveFollowupCount < 1;
+      driveFollowupCount = followupNeeded ? driveFollowupCount + 1 : 0;
     } else if (result.status === 'permission-required') {
       driveSyncRetryCount = 0;
       driveContinuousSyncEnabled = false;
