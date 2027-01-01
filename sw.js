@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'public-2027-01-01-5c48c7df8a3ef1bc';
+const CACHE_VERSION = 'public-2027-01-01-b51adbfd3df96415';
 const CACHE_NAME = `guven-dental-adres-${CACHE_VERSION}`;
 const CORE_ASSETS = [
   './',
@@ -14,6 +14,7 @@ const CORE_ASSETS = [
   './src/js/geo.js',
   './src/js/geo-data.js',
   './src/js/labels.js',
+  './src/js/parser.js',
   './src/js/pdf.js',
   './src/js/ttf.js',
   './assets/fonts/archivo-black/ArchivoBlack-Regular.ttf',

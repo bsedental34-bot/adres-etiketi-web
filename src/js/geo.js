@@ -1,7 +1,7 @@
 import { GEO_DATA } from './geo-data.js';
 
 const FOLD_MAP = Object.freeze({Ç:'C',Ğ:'G',İ:'I',I:'I',Ö:'O',Ş:'S',Ü:'U',Â:'A',Î:'I',Û:'U'});
-const LOCALITY_SUFFIXES = new Set(['MAH','MAHALLE','MAHALLESI','KOY','KOYU']);
+const LOCALITY_SUFFIXES = new Set(['MAH','MAHALLE','MAHALLESI','MH','KOY','KOYU']);
 const STREET_SUFFIXES = new Set(['SOK','SOKAK','SK','CAD','CADDE','CADDESI','BULVAR','BULVARI','BLV','YOL','YOLU']);
 const GENERIC_LOCALITY_NAMES = new Set(['YENI','MERKEZ','CAMI','CUMHURIYET','HURRIYET','ISTIKLAL','ZAFER','ESENTEPE','YENIMAHALLE']);
 const COMMON_PERSON_GEO_KEYS = new Set(['FATIH','AYDIN','NILUFER','KORKUT','SERIK']);
@@ -17,7 +17,11 @@ export function geoTokenKey(text) {
 }
 
 export function whitespaceTokens(text) {
-  const normalized=String(text ?? '').replace(/\r\n?/g,'\n').replace(/[\t\u00a0]+/g,' ').replace(/ +/g,' ').trim();
+  const normalized=String(text ?? '')
+    .replace(/([\p{L}])\s*\/\s*(?=[\p{L}])/gu,'$1 / ')
+    .replace(/(\d)(mahalles[iıİI]|mahalle|mah|mh|soka[gğ][iıİI]|sokak|sok|sk|caddes[iıİI]|cadde|cad|bulvar[iıİI]|bulvar|blv)(?=\s|$|,|;|:|\.)/giu,'$1 $2')
+    .replace(/\b(apt\.|apt|apartman\.|apartman|apartmanı\.|apartmanı)(?=no\s*:?\s*\d)/giu,'$1 ')
+    .replace(/\r\n?/g,'\n').replace(/[\t\u00a0]+/g,' ').replace(/ +/g,' ').trim();
   if(!normalized)return[];
   const tokens=[];
   normalized.split('\n').forEach((line)=>{
@@ -219,11 +223,21 @@ export function analyzeGeography(text) {
   };
 }
 
+export function scanGeography(tokens) {
+  const {cityLookup,districtLookup,localityLookup}=buildIndexes();
+  return {cities:scan(tokens,cityLookup),districts:scan(tokens,districtLookup),localities:scan(tokens,localityLookup)};
+}
+export const cityName=(index)=>GEO_DATA.cities[index];
+export const districtRow=(index)=>GEO_DATA.districts[index];
+
 export function removeTokenRanges(text,ranges) {
   const tokens=whitespaceTokens(text);
   if(!tokens.length)return '';
   const remove=new Set();
   (ranges||[]).forEach((range)=>{for(let index=range.start;index<=range.end;index+=1)remove.add(index)});
+  tokens.forEach((token,index)=>{
+    if(token.surface==='/'&&(remove.has(index-1)||remove.has(index+1)))remove.add(index);
+  });
   return tokens.filter((_,index)=>!remove.has(index)).map((token)=>token.surface).join(' ').replace(/\s+/g,' ').trim();
 }
 
